@@ -16,13 +16,13 @@ void _globalLaunchCallback(NativeLaunchDetails details) {
   );
 }
 
+final RegExp _guidPattern = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+  r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
 extension on String {
-  bool get isValidGuid =>
-      length == 36 &&
-      this[8] == '-' &&
-      this[13] == '-' &&
-      this[18] == '-' &&
-      this[23] == '-';
+  bool get isValidGuid => _guidPattern.hasMatch(this);
 }
 
 /// The Windows implementation of `package:flutter_local_notifications`.
