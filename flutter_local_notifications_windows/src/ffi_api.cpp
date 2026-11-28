@@ -1,8 +1,9 @@
 #include <windows.h>  // <-- This must be the first Windows header
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Xml.Dom.h>
+#include <memory>
 
-#include <charconv>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -28,7 +29,7 @@ void disposePlugin(NativePlugin* plugin) {
 }
 
 bool init(
-  NativePlugin* plugin, char* appName, char* aumId, char* guid, char* iconPath,
+  NativePlugin* plugin, char* appName, char* aumId, char* guid, char* iconPath, char* groupName,
   NativeNotificationCallback callback, NativeInitCallback onReady
 ) {
   // The caller's strings live in a Dart arena that is freed when this returns, so
@@ -38,15 +39,16 @@ bool init(
   const string clsid(guid);
   string icon;
   if (iconPath != nullptr) icon = string(iconPath);
-  return plugin->worker.post([plugin, name, aumid, clsid, icon, callback, onReady] {
+  const string group(groupName);
+  return plugin->worker.post([plugin, name, aumid, clsid, icon, group, callback, onReady] {
     try {
       if (plugin->registerApp(aumid, name, clsid, icon, callback)) {
         plugin->hasIdentity = hasPackageIdentity();
         plugin->aumid = winrt::to_hstring(aumid);
+        plugin->group = winrt::to_hstring(group);
         plugin->notifier = plugin->hasIdentity
           ? ToastNotificationManager::CreateToastNotifier()
           : ToastNotificationManager::CreateToastNotifier(plugin->aumid);
-        plugin->history = ToastNotificationManager::History();
         plugin->isReady = true;
       }
     } catch (...) {
@@ -94,6 +96,7 @@ bool showNotification(NativePlugin* plugin, int id, char* xml, NativeStringMap b
     }
     ToastNotification notification(doc);
     notification.Tag(winrt::to_hstring(id));
+    if (!plugin->hasIdentity) notification.Group(plugin->group);
     notification.Data(dataFromPairs(bindingsCopy));
     plugin->notifier.value().Show(notification);
   });
@@ -118,11 +121,13 @@ bool scheduleNotification(NativePlugin* plugin, int id, char* xml, int64_t time)
     if (deliveryTime <= winrt::clock::now()) {
       ToastNotification notification(doc);
       notification.Tag(tag);
+      if (!plugin->hasIdentity) notification.Group(plugin->group);
       plugin->notifier.value().Show(notification);
       return;
     }
     ScheduledToastNotification notification(doc, deliveryTime);
     notification.Tag(tag);
+    if (!plugin->hasIdentity) notification.Group(plugin->group);
     plugin->notifier.value().AddToSchedule(notification);
   });
   return true;
@@ -134,7 +139,10 @@ NativeUpdateResult updateNotification(NativePlugin* plugin, int id, NativeString
     if (!plugin->isReady) return;
     const auto tag = winrt::to_hstring(id);
     const auto data = dataFromMap(bindings);
-    result = (NativeUpdateResult) plugin->notifier.value().Update(data, tag);
+    const auto updated = plugin->hasIdentity
+      ? plugin->notifier.value().Update(data, tag)
+      : plugin->notifier.value().Update(data, tag, plugin->group);
+    result = static_cast<NativeUpdateResult>(updated);
   });
   return result;
 }
@@ -143,9 +151,9 @@ void cancelAll(NativePlugin* plugin) {
   plugin->worker.post([plugin] {
     if (!plugin->isReady) return;
     if (plugin->hasIdentity) {
-      plugin->history.value().Clear();
+      ToastNotificationManager::History().Clear();
     } else {
-      plugin->history.value().Clear(plugin->aumid);
+      ToastNotificationManager::History().Clear(plugin->aumid);
     }
     removeScheduled(plugin, nullptr);
   });
@@ -155,9 +163,30 @@ void cancelNotification(NativePlugin* plugin, int id) {
   plugin->worker.post([plugin, id] {
     if (!plugin->isReady) return;
     const auto tag = winrt::to_hstring(id);
-    if (plugin->hasIdentity) plugin->history.value().Remove(tag);
+    try {
+      const auto history = ToastNotificationManager::History();
+      if (plugin->hasIdentity)
+        history.Remove(tag);
+      else
+        history.Remove(tag, plugin->group, plugin->aumid);
+    } catch (winrt::hresult_error&) {
+      // Toast not found
+    }
     removeScheduled(plugin, &tag);
   });
+}
+
+// Returns the ID stored in a tag, or nothing if a different plugin wrote it
+std::optional<int> idFromTag(const winrt::hstring& tag) {
+  const auto tagStr = winrt::to_string(tag);
+  try {
+    size_t parsed = 0;
+    const auto id = std::stoi(tagStr, &parsed);
+    if (parsed != tagStr.size() || std::to_string(id) != tagStr) return std::nullopt;
+    return id;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
 }
 
 // Toast history can hold tags this plugin did not set; those are skipped. The array
@@ -166,11 +195,9 @@ template <typename Notifications>
 static NativeNotificationDetails* copyIds(const Notifications& notifications, int& count) {
   std::vector<int> ids;
   for (const auto notification : notifications) {
-    const auto tag = winrt::to_string(notification.Tag());
-    int id = 0;
-    const auto parsed = std::from_chars(tag.data(), tag.data() + tag.size(), id);
-    if (!tag.empty() && parsed.ec == std::errc() && parsed.ptr == tag.data() + tag.size()) {
-      ids.push_back(id);
+    const auto id = idFromTag(notification.Tag());
+    if (id) {
+      ids.push_back(*id);
     }
   }
   if (ids.empty()) return nullptr;
@@ -185,8 +212,11 @@ NativeNotificationDetails* getActiveNotifications(NativePlugin* plugin, int* siz
   int count = 0;
   plugin->worker.invoke([plugin, &out, &count] {
     // TODO: Get more details here
-    if (!plugin->isReady || !plugin->hasIdentity) return;
-    out = copyIds(plugin->history.value().GetHistory(), count);
+    if (!plugin->isReady) return;
+    const auto history = ToastNotificationManager::History();
+    out = copyIds(
+      plugin->hasIdentity ? history.GetHistory() : history.GetHistory(plugin->aumid), count
+    );
   });
   *size = count;
   return out;
