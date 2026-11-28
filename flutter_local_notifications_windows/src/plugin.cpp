@@ -39,13 +39,14 @@ struct NotificationActivationCallback :
       }
 
       const auto openedWithAction = args != nullptr;
-      const auto payload = openedWithAction ? string(CW2A(args, CP_UTF8)) : string();
       const auto launchType =
         openedWithAction ? NativeLaunchType::action : NativeLaunchType::notification;
       NativeLaunchDetails launchDetails;
       launchDetails.didLaunch = true;
       launchDetails.launchType = launchType;
-      launchDetails.payload = toNativeString(payload);
+      // No arguments means the toast had no launch payload; Dart decides how to expose it.
+      launchDetails.payload =
+        openedWithAction ? toNativeString(string(CW2A(args, CP_UTF8))) : nullptr;
       launchDetails.data = toNativeMap(entries);
       callback(launchDetails);
       return S_OK;
