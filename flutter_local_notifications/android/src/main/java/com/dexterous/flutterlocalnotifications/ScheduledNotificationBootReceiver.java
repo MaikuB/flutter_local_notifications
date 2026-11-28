@@ -17,7 +17,10 @@ public class ScheduledNotificationBootReceiver extends BroadcastReceiver {
           || action.equals(Intent.ACTION_MY_PACKAGE_REPLACED)
           || action.equals("android.intent.action.QUICKBOOT_POWERON")
           || action.equals("com.htc.intent.action.QUICKBOOT_POWERON")) {
-        FlutterLocalNotificationsPlugin.rescheduleNotifications(context);
+        Context applicationContext = context.getApplicationContext();
+        ScheduledNotificationTaskQueue.executeBroadcast(
+            goAsync(),
+            () -> FlutterLocalNotificationsPlugin.rescheduleNotifications(applicationContext));
       }
     }
   }
