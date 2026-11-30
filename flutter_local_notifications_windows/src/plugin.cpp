@@ -44,9 +44,10 @@ struct NotificationActivationCallback :
       NativeLaunchDetails launchDetails;
       launchDetails.didLaunch = true;
       launchDetails.launchType = launchType;
-      // No arguments means the toast had no launch payload; Dart decides how to expose it.
+      // A toast without a launch attribute is activated with empty args, not null.
+      const auto hasPayload = openedWithAction && args[0] != L'\0';
       launchDetails.payload =
-        openedWithAction ? toNativeString(string(CW2A(args, CP_UTF8))) : nullptr;
+        hasPayload ? toNativeString(string(CW2A(args, CP_UTF8))) : nullptr;
       launchDetails.data = toNativeMap(entries);
       callback(launchDetails);
       return S_OK;
