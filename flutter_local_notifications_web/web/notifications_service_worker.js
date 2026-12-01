@@ -23,12 +23,15 @@
 
 'use strict';
 
+const appUrl = new URL(self.location.href).searchParams.get('base');
+
 // Handles a clicked notification.
 //
 // If the site is open, sends the information to the site using postMessage().
 // Otherwise, open the site with notification details as query parameters.
 async function _handleNotif(event) {
-  let allClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+  let appClients = (await clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    .filter(client => client.url.startsWith(appUrl));
 
   // Extract reply text if available (Chrome-only feature for text input actions)
   // Note: event.reply is only available in Chrome and only for text input actions
@@ -44,16 +47,16 @@ async function _handleNotif(event) {
     reply: reply,
   };
 
-  if (allClients.length == 0) {
+  if (appClients.length == 0) {
     // No clients are open, so open a new window with notification details
-    let url = `/?notification_id=${encodeURIComponent(message.id)}`
+    let url = `${appUrl}?notification_id=${encodeURIComponent(message.id)}`
       + `&notification_payload=${encodeURIComponent(message.payload)}`
       + `&notification_action=${encodeURIComponent(message.action)}`
       + `&notification_reply=${encodeURIComponent(message.reply)}`;
     await clients.openWindow(url);
   } else {
     // At least one client is open, focus on the first one and send the message to it
-    let client = allClients[0];
+    let client = appClients[0];
     try {
       await client.focus();
     } catch (_) {

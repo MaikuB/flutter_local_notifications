@@ -18,8 +18,10 @@ import 'utils.dart';
 /// margin for slow devices.
 const Duration _serviceWorkerActivationTimeout = Duration(seconds: 4);
 
-Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) {
+Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) async {
   final Completer<void> completer = Completer<void>();
+  final List<ServiceWorker> watched = <ServiceWorker>[];
+  late final JSFunction onChange;
   void check() {
     if (completer.isCompleted) {
       return;
@@ -35,16 +37,21 @@ Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) {
       return;
     }
     // Re-resolves from the registration after `redundant`.
-    worker.onstatechange = ((Event _) {
-      check();
-    }).toJS;
+    worker.addEventListener('statechange', onChange);
+    watched.add(worker);
   }
 
-  registration.onupdatefound = ((Event _) {
-    check();
-  }).toJS;
+  onChange = ((Event _) => check()).toJS;
+  registration.addEventListener('updatefound', onChange);
   check();
-  return completer.future.timeout(_serviceWorkerActivationTimeout);
+  try {
+    await completer.future.timeout(_serviceWorkerActivationTimeout);
+  } finally {
+    registration.removeEventListener('updatefound', onChange);
+    for (final ServiceWorker worker in watched) {
+      worker.removeEventListener('statechange', onChange);
+    }
+  }
 }
 
 /// Called when a notification has been clicked.
@@ -166,10 +173,11 @@ class WebFlutterLocalNotificationsPlugin
       // See: https://github.com/flutter/flutter/issues/145828
       final ServiceWorkerContainer serviceWorker =
           window.navigator.serviceWorker;
-      // Add version query parameter to the service worker file to burst cache
+      // Version query busts the browser cache for the worker script.
       // NOTE: update version from pubspec.yaml whenever you update the service worker file
-      const String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=1.0.0';
+      final String jsPath =
+          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js'
+          '?v=2.0.0-dev.1&base=${Uri.encodeComponent(document.baseURI)}';
 
       _registration = await serviceWorker.register(jsPath.toJS).toDart;
 
