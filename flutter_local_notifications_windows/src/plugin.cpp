@@ -46,8 +46,7 @@ struct NotificationActivationCallback :
       launchDetails.launchType = launchType;
       // A toast without a launch attribute is activated with empty args, not null.
       const auto hasPayload = openedWithAction && args[0] != L'\0';
-      launchDetails.payload =
-        hasPayload ? toNativeString(string(CW2A(args, CP_UTF8))) : nullptr;
+      launchDetails.payload = hasPayload ? toNativeString(string(CW2A(args, CP_UTF8))) : nullptr;
       launchDetails.data = toNativeMap(entries);
       callback(launchDetails);
       return S_OK;
