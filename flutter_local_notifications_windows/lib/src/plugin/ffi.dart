@@ -212,10 +212,11 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     }
     _details = details;
     final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
     final NotificationResponse response = NotificationResponse(
       notificationResponseType: getResponseType(details.launchType),
-      payload: details.payload.toDartString(),
-      actionId: details.payload.toDartString(),
+      payload: payload,
+      actionId: payload,
       data: data,
     );
     userCallback?.call(response);
@@ -290,16 +291,22 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       return null;
     }
     final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
     return NotificationAppLaunchDetails(
       details.didLaunch,
       notificationResponse: NotificationResponse(
         notificationResponseType: getResponseType(details.launchType),
-        payload: details.payload.toDartString(),
-        actionId: details.payload.toDartString(),
+        payload: payload,
+        actionId: payload,
         data: data,
       ),
     );
   }
+
+  /// Native code sends a null payload when the toast had none. It is
+  /// coalesced to an empty string to stay consistent with other platforms.
+  static String _payloadOf(NativeLaunchDetails details) =>
+      details.payload == nullptr ? '' : details.payload.toDartString();
 
   @override
   Future<void> periodicallyShow({
