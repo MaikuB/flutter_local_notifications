@@ -1253,7 +1253,7 @@ class _HomePageState extends State<HomePage> {
       title: 'plain title',
       body: 'plain body',
       notificationDetails: notificationDetails,
-      payload: 'item x',
+      //payload: 'item x',
     );
   }
 

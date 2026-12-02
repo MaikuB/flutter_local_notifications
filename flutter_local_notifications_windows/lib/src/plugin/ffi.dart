@@ -218,7 +218,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// Native code sends a null payload when the toast had none. It is
   /// coalesced to an empty string to stay consistent with other platforms.
   static String _payloadOf(NativeLaunchDetails details) =>
-      details.payload == nullptr ? '' : details.payload.toDartString();
+      details.payload == nullptr ? null : details.payload.toDartString();
 
   @override
   Future<void> periodicallyShow({
