@@ -47,8 +47,7 @@ void main() => group('Plugin', () {
     plugin.dispose();
     expect(await result, isFalse);
     expect(plugin.cancelAll(), throwsStateError);
-    expect(await plugin.initialize(settings: goodSettings), isTrue);
-    plugin.dispose();
+    expect(plugin.initialize(settings: goodSettings), throwsStateError);
   });
 
   test('catches bad GUIDs', () async {
@@ -124,6 +123,38 @@ void main() => group('Plugin', () {
     );
     plugin.dispose();
   });
+
+  test('dispose waits for an in-flight native query', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(settings: goodSettings);
+
+    final Future<List<PendingNotificationRequest>> pending = plugin
+        .pendingNotificationRequests();
+    plugin.dispose();
+
+    await expectLater(pending, completes);
+    expect(plugin.pendingNotificationRequests(), throwsStateError);
+    // A repeated dispose after deferred native teardown is harmless.
+    plugin.dispose();
+  });
+
+  test(
+    'notification queries and updates complete through the native worker',
+    () async {
+      final FlutterLocalNotificationsWindows plugin =
+          FlutterLocalNotificationsWindows();
+      await plugin.initialize(settings: goodSettings);
+
+      await expectLater(plugin.getActiveNotifications(), completes);
+      await expectLater(plugin.pendingNotificationRequests(), completes);
+      await expectLater(
+        plugin.updateBindings(id: -1, bindings: <String, String>{'value': '1'}),
+        completes,
+      );
+      plugin.dispose();
+    },
+  );
 
   test('cannot be used after disposed', () async {
     final FlutterLocalNotificationsWindows plugin =
