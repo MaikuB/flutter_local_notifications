@@ -23,18 +23,15 @@
 
 'use strict';
 
+const appUrl = new URL(self.location.href).searchParams.get('base');
+
 // Handles a clicked notification.
 //
 // If the site is open, sends the information to the site using postMessage().
 // Otherwise, open the site with notification details as query parameters.
 async function _handleNotif(event) {
-  // We have to use `event.waitUntil()` to tell the browser that we're still
-  // processing this event. Without this, the event "expires" after the first
-  // `await`, and trying to call `clients.openWindow()` later results in a
-  // permission error, because the browser thinks they are unrelated events.
-  let allClientsPromise = clients.matchAll({ type: 'window', includeUncontrolled: true });
-  event.waitUntil(allClientsPromise);
-  let allClients = await allClientsPromise;
+  let appClients = (await clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    .filter(client => client.url.startsWith(appUrl));
 
   // Extract reply text if available (Chrome-only feature for text input actions)
   // Note: event.reply is only available in Chrome and only for text input actions
@@ -50,16 +47,21 @@ async function _handleNotif(event) {
     reply: reply,
   };
 
-  if (allClients.length == 0) {
+  if (appClients.length == 0) {
     // No clients are open, so open a new window with notification details
-    let url = `/?notification_id=${encodeURIComponent(message.id)}`
+    let url = `${appUrl}?notification_id=${encodeURIComponent(message.id)}`
       + `&notification_payload=${encodeURIComponent(message.payload)}`
       + `&notification_action=${encodeURIComponent(message.action)}`
       + `&notification_reply=${encodeURIComponent(message.reply)}`;
     await clients.openWindow(url);
   } else {
-    // At least one client is open, send the message to the first one
-    let client = allClients[0];
+    // At least one client is open, focus on the first one and send the message to it
+    let client = appClients[0];
+    try {
+      await client.focus();
+    } catch (_) {
+      // Still deliver the click if the browser rejects focus.
+    }
     await client.postMessage(message);
   }
 
@@ -67,8 +69,8 @@ async function _handleNotif(event) {
   event.notification.close();
 }
 
-// Listen for notification events.
-self.addEventListener("notificationclick", _handleNotif);
+// waitUntil keeps the worker alive until focus, postMessage, and openWindow finish.
+self.addEventListener("notificationclick", event => event.waitUntil(_handleNotif(event)));
 
 // Normally, a service worker only takes effect the _next_ time it is installed.
 // These next lines make sure it takes effect the first time.
