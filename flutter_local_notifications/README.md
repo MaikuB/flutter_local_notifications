@@ -548,7 +548,11 @@ Adjust `AppDelegate.m` and set the plugin registrant callback:
 If you're using Objective-C, add this function anywhere in AppDelegate.m:
 ```objc
 // This is required for calling FlutterLocalNotificationsPlugin.setPluginRegistrantCallback method.
-#import <FlutterLocalNotificationsPlugin.h>
+#if __has_include(<flutter_local_notifications/FlutterLocalNotificationsPlugin.h>)
+#import <flutter_local_notifications/FlutterLocalNotificationsPlugin.h>
+#else
+@import flutter_local_notifications;
+#endif
 ...
 ...
 void registerPlugins(NSObject<FlutterPluginRegistry>* registry) {
