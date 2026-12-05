@@ -135,18 +135,26 @@ bool scheduleNotification(NativePlugin* plugin, int id, char* xml, int64_t time)
   return true;
 }
 
-NativeUpdateResult updateNotification(NativePlugin* plugin, int id, NativeStringMap bindings) {
-  NativeUpdateResult result = NativeUpdateResult::failed;
-  plugin->worker.invoke([plugin, id, bindings, &result] {
-    if (!plugin->isReady) return;
-    const auto tag = winrt::to_hstring(id);
-    const auto data = dataFromMap(bindings);
-    const auto updated = plugin->hasIdentity
-      ? plugin->notifier.value().Update(data, tag)
-      : plugin->notifier.value().Update(data, tag, plugin->group);
-    result = static_cast<NativeUpdateResult>(updated);
+bool updateNotification(
+  NativePlugin* plugin, int id, NativeStringMap bindings, NativeUpdateCallback onResult
+) {
+  const auto bindingsCopy = copyMap(bindings);
+  return plugin->worker.post([plugin, id, bindingsCopy, onResult] {
+    NativeUpdateResult result = NativeUpdateResult::failed;
+    try {
+      if (plugin->isReady) {
+        const auto tag = winrt::to_hstring(id);
+        const auto data = dataFromPairs(bindingsCopy);
+        const auto updated = plugin->hasIdentity
+          ? plugin->notifier.value().Update(data, tag)
+          : plugin->notifier.value().Update(data, tag, plugin->group);
+        result = static_cast<NativeUpdateResult>(updated);
+      }
+    } catch (...) {
+      // Reported as failed, so the caller never waits forever.
+    }
+    onResult(result);
   });
-  return result;
 }
 
 void cancelAll(NativePlugin* plugin) {
@@ -209,31 +217,36 @@ static NativeNotificationDetails* copyIds(const Notifications& notifications, in
   return result;
 }
 
-NativeNotificationDetails* getActiveNotifications(NativePlugin* plugin, int* size) {
-  NativeNotificationDetails* out = nullptr;
-  int count = 0;
-  plugin->worker.invoke([plugin, &out, &count] {
-    // TODO: Get more details here
-    if (!plugin->isReady) return;
+// A failed query reports no notifications, so the caller never waits forever.
+template <typename Query>
+static bool postQuery(NativePlugin* plugin, NativeQueryCallback onResult, Query query) {
+  return plugin->worker.post([plugin, onResult, query] {
+    NativeNotificationDetails* out = nullptr;
+    int count = 0;
+    try {
+      // TODO: Get more details here
+      if (plugin->isReady) out = query(count);
+    } catch (...) {
+      out = nullptr;
+      count = 0;
+    }
+    onResult(out, count);
+  });
+}
+
+bool getActiveNotifications(NativePlugin* plugin, NativeQueryCallback onResult) {
+  return postQuery(plugin, onResult, [plugin](int& count) {
     const auto history = ToastNotificationManager::History();
-    out = copyIds(
+    return copyIds(
       plugin->hasIdentity ? history.GetHistory() : history.GetHistory(plugin->aumid), count
     );
   });
-  *size = count;
-  return out;
 }
 
-NativeNotificationDetails* getPendingNotifications(NativePlugin* plugin, int* size) {
-  NativeNotificationDetails* out = nullptr;
-  int count = 0;
-  plugin->worker.invoke([plugin, &out, &count] {
-    // TODO: Get more details here
-    if (!plugin->isReady) return;
-    out = copyIds(plugin->notifier.value().GetScheduledToastNotifications(), count);
+bool getPendingNotifications(NativePlugin* plugin, NativeQueryCallback onResult) {
+  return postQuery(plugin, onResult, [plugin](int& count) {
+    return copyIds(plugin->notifier.value().GetScheduledToastNotifications(), count);
   });
-  *size = count;
-  return out;
 }
 
 void freeDetailsArray(NativeNotificationDetails* ptr) { delete[] ptr; }

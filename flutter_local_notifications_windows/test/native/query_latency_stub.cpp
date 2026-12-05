@@ -51,28 +51,31 @@ bool scheduleNotification(NativePlugin*, int, char*, int64_t time) {
   scheduledTime = time;
   return true;
 }
-NativeNotificationDetails* getActiveNotifications(NativePlugin*, int* size) {
-  delay();
+// Results arrive late on another thread, like the real worker's.
+template <typename Job> static bool later(Job job) {
+  std::thread([job] {
+    delay();
+    job();
+  }).detach();
+  return true;
+}
+bool getActiveNotifications(NativePlugin*, NativeQueryCallback onResult) {
   const int mode = failureMode.exchange(0);
-  if (mode == 1) {
-    *size = 2;
-    return nullptr;
-  }
-  if (mode == 2) {
-    *size = -1;
-    return nullptr;
-  }
-  *size = 2;
-  return new NativeNotificationDetails[2] {{11}, {12}};
+  return later([onResult, mode] {
+    if (mode == 1) {
+      onResult(nullptr, 2);
+    } else if (mode == 2) {
+      onResult(nullptr, -1);
+    } else {
+      onResult(new NativeNotificationDetails[2] {{11}, {12}}, 2);
+    }
+  });
 }
-NativeNotificationDetails* getPendingNotifications(NativePlugin*, int* size) {
-  delay();
-  *size = 1;
-  return new NativeNotificationDetails[1] {{31}};
+bool getPendingNotifications(NativePlugin*, NativeQueryCallback onResult) {
+  return later([onResult] { onResult(new NativeNotificationDetails[1] {{31}}, 1); });
 }
-NativeUpdateResult updateNotification(NativePlugin*, int, NativeStringMap) {
-  delay();
-  return NativeUpdateResult::success;
+bool updateNotification(NativePlugin*, int, NativeStringMap, NativeUpdateCallback onResult) {
+  return later([onResult] { onResult(NativeUpdateResult::success); });
 }
 void freeDetailsArray(NativeNotificationDetails* ptr) { delete[] ptr; }
 void freeLaunchDetails(NativeLaunchDetails details) {

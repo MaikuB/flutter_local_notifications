@@ -22,9 +22,6 @@ char* toNativeString(string str);
 /// Allocates and returns a [NativeStringMap] with the given key-value pairs.
 NativeStringMap toNativeMap(vector<StringMapEntry> entries);
 
-/// Parses a [NativeStringMap] into a WinRT [NotificationData].
-NotificationData dataFromMap(NativeStringMap map);
-
 /// Copies a [NativeStringMap], whose memory belongs to the caller, into owned strings.
 vector<std::pair<string, string>> copyMap(NativeStringMap map);
 

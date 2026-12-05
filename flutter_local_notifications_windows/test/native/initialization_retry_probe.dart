@@ -1,8 +1,10 @@
 // Manual probe, not run by `flutter test` (not a *_test.dart file). Build
 // query_latency_stub.cpp as flutter_local_notifications_windows.dll first.
+import 'dart:async';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart';
 import 'package:flutter_local_notifications_windows/src/ffi/bindings.dart'
     as native;
 
@@ -129,8 +131,8 @@ void main() {
     expect(destroyCount(), destroyed);
     await disposePlugin(plugin);
     expect(destroyCount(), destroyed + 1);
-    expect(plugin.initialize(settings: retrySettings), throwsStateError);
-    plugin.dispose();
+    expect(await plugin.initialize(settings: retrySettings), isTrue);
+    expect(createCount(), created + 2);
   });
 
   test('dispose during failed initialization releases one plugin', () async {
@@ -142,10 +144,57 @@ void main() {
       settings: retrySettings,
     );
     plugin.dispose();
+    // A new call waits for teardown instead of sharing the stale result.
+    final Future<bool> reinitializing = plugin.initialize(
+      settings: retrySettings,
+    );
     expect(await initializing, isFalse);
-    await Future<void>.delayed(const Duration(milliseconds: 850));
+    expect(await reinitializing, isTrue);
     expect(destroyCount(), destroyed + 1);
-    expect(plugin.initialize(settings: retrySettings), throwsStateError);
-    plugin.dispose();
+    await disposePlugin(plugin);
   });
+
+  test(
+    'native calls keep the isolate responsive and delay one teardown',
+    () async {
+      final FlutterLocalNotificationsWindows plugin =
+          FlutterLocalNotificationsWindows();
+      expect(await plugin.initialize(settings: retrySettings), isTrue);
+      final int destroyed = destroyCount();
+      int ticks = 0;
+      final Timer timer = Timer.periodic(
+        const Duration(milliseconds: 20),
+        (_) => ticks++,
+      );
+      addTearDown(timer.cancel);
+
+      final Future<List<ActiveNotification>> active = plugin
+          .getActiveNotifications();
+      final Future<List<PendingNotificationRequest>> pending = plugin
+          .pendingNotificationRequests();
+      final Future<NotificationUpdateResult> update = plugin.updateBindings(
+        id: 1,
+        bindings: <String, String>{'value': '1'},
+      );
+      plugin.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(ticks, greaterThan(5), reason: 'calls are pending');
+      expect(destroyCount(), destroyed, reason: 'teardown waits for calls');
+
+      expect((await active).map((ActiveNotification n) => n.id), <int>[11, 12]);
+      expect((await pending).map((PendingNotificationRequest n) => n.id), <int>[
+        31,
+      ]);
+      expect(await update, NotificationUpdateResult.success);
+      final int ticksBeforeTeardown = ticks;
+      plugin.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(ticks, greaterThan(ticksBeforeTeardown + 5), reason: 'teardown');
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+      expect(destroyCount(), destroyed + 1);
+      plugin.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 850));
+      expect(destroyCount(), destroyed + 1);
+    },
+  );
 }

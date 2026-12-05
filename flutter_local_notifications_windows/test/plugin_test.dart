@@ -47,7 +47,8 @@ void main() => group('Plugin', () {
     plugin.dispose();
     expect(await result, isFalse);
     expect(plugin.cancelAll(), throwsStateError);
-    expect(plugin.initialize(settings: goodSettings), throwsStateError);
+    expect(await plugin.initialize(settings: goodSettings), isTrue);
+    plugin.dispose();
   });
 
   test('catches bad GUIDs', () async {
@@ -124,20 +125,32 @@ void main() => group('Plugin', () {
     plugin.dispose();
   });
 
-  test('dispose waits for an in-flight native query', () async {
-    final FlutterLocalNotificationsWindows plugin =
-        FlutterLocalNotificationsWindows();
-    await plugin.initialize(settings: goodSettings);
+  test(
+    'dispose waits for in-flight native calls, then can reinitialize',
+    () async {
+      final FlutterLocalNotificationsWindows plugin =
+          FlutterLocalNotificationsWindows();
+      await plugin.initialize(settings: goodSettings);
 
-    final Future<List<PendingNotificationRequest>> pending = plugin
-        .pendingNotificationRequests();
-    plugin.dispose();
+      final Future<List<PendingNotificationRequest>> pending = plugin
+          .pendingNotificationRequests();
+      final Future<NotificationUpdateResult> update = plugin.updateBindings(
+        id: -1,
+        bindings: <String, String>{'value': '1'},
+      );
+      plugin.dispose();
+      // A repeated dispose must not start a second teardown.
+      plugin.dispose();
 
-    await expectLater(pending, completes);
-    expect(plugin.pendingNotificationRequests(), throwsStateError);
-    // A repeated dispose after deferred native teardown is harmless.
-    plugin.dispose();
-  });
+      await expectLater(pending, completes);
+      await expectLater(update, completes);
+      expect(plugin.pendingNotificationRequests(), throwsStateError);
+      // Waits for the deferred teardown, then registers a new native plugin.
+      expect(await plugin.initialize(settings: goodSettings), isTrue);
+      await expectLater(plugin.getActiveNotifications(), completes);
+      plugin.dispose();
+    },
+  );
 
   test(
     'notification queries and updates complete through the native worker',

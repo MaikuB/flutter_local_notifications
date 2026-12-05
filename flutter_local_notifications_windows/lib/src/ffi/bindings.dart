@@ -199,29 +199,37 @@ class NotificationsPluginBindings {
   /// String values in the `<binding>` element of the XML can be placeholders instead of values,
   /// for example, `<text>{name}</text>` and then call this function with a map with a `name` key,
   /// and any string value, and the notification will be updated with that value where `name` was.
-  NativeUpdateResult updateNotification(
+  ///
+  /// Runs after every call queued before it; [onResult] reports the result. Returns false, and
+  /// never calls [onResult], if the work could not be queued.
+  bool updateNotification(
     ffi.Pointer<NativePlugin> plugin,
     int id,
     NativeStringMap bindings,
+    NativeUpdateCallback onResult,
   ) {
-    return NativeUpdateResult.fromValue(
-      _updateNotification(plugin, id, bindings),
-    );
+    return _updateNotification(plugin, id, bindings, onResult);
   }
 
   late final _updateNotificationPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.UnsignedInt Function(
+          ffi.Bool Function(
             ffi.Pointer<NativePlugin>,
             ffi.Int,
             NativeStringMap,
+            NativeUpdateCallback,
           )
         >
       >('updateNotification');
   late final _updateNotification = _updateNotificationPtr
       .asFunction<
-        int Function(ffi.Pointer<NativePlugin>, int, NativeStringMap)
+        bool Function(
+          ffi.Pointer<NativePlugin>,
+          int,
+          NativeStringMap,
+          NativeUpdateCallback,
+        )
       >();
 
   /// Cancels all notifications.
@@ -251,53 +259,45 @@ class NotificationsPluginBindings {
       .asFunction<void Function(ffi.Pointer<NativePlugin>, int)>();
 
   /// Gets all notifications that have already been shown but are still in the Action center.
-  ffi.Pointer<NativeNotificationDetails> getActiveNotifications(
+  ///
+  /// Queued like [updateNotification]; [onResult] receives the notifications.
+  bool getActiveNotifications(
     ffi.Pointer<NativePlugin> plugin,
-    ffi.Pointer<ffi.Int> size,
+    NativeQueryCallback onResult,
   ) {
-    return _getActiveNotifications(plugin, size);
+    return _getActiveNotifications(plugin, onResult);
   }
 
   late final _getActiveNotificationsPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.Pointer<NativeNotificationDetails> Function(
-            ffi.Pointer<NativePlugin>,
-            ffi.Pointer<ffi.Int>,
-          )
+          ffi.Bool Function(ffi.Pointer<NativePlugin>, NativeQueryCallback)
         >
       >('getActiveNotifications');
   late final _getActiveNotifications = _getActiveNotificationsPtr
       .asFunction<
-        ffi.Pointer<NativeNotificationDetails> Function(
-          ffi.Pointer<NativePlugin>,
-          ffi.Pointer<ffi.Int>,
-        )
+        bool Function(ffi.Pointer<NativePlugin>, NativeQueryCallback)
       >();
 
   /// Gets all notifications that have been scheduled but not yet shown.
-  ffi.Pointer<NativeNotificationDetails> getPendingNotifications(
+  ///
+  /// Queued like [updateNotification]; [onResult] receives the notifications.
+  bool getPendingNotifications(
     ffi.Pointer<NativePlugin> plugin,
-    ffi.Pointer<ffi.Int> size,
+    NativeQueryCallback onResult,
   ) {
-    return _getPendingNotifications(plugin, size);
+    return _getPendingNotifications(plugin, onResult);
   }
 
   late final _getPendingNotificationsPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.Pointer<NativeNotificationDetails> Function(
-            ffi.Pointer<NativePlugin>,
-            ffi.Pointer<ffi.Int>,
-          )
+          ffi.Bool Function(ffi.Pointer<NativePlugin>, NativeQueryCallback)
         >
       >('getPendingNotifications');
   late final _getPendingNotifications = _getPendingNotificationsPtr
       .asFunction<
-        ffi.Pointer<NativeNotificationDetails> Function(
-          ffi.Pointer<NativePlugin>,
-          ffi.Pointer<ffi.Int>,
-        )
+        bool Function(ffi.Pointer<NativePlugin>, NativeQueryCallback)
       >();
 
   /// Releases the memory associated with a [NativeNotificationDetails] array.
@@ -401,6 +401,18 @@ typedef DartNativeInitCallbackFunction = void Function(bool success);
 /// A callback that is run once, with whether [init] succeeded.
 typedef NativeInitCallback =
     ffi.Pointer<ffi.NativeFunction<NativeInitCallbackFunction>>;
+typedef NativeQueryCallbackFunction =
+    ffi.Void Function(
+      ffi.Pointer<NativeNotificationDetails> details,
+      ffi.Int size,
+    );
+typedef DartNativeQueryCallbackFunction =
+    void Function(ffi.Pointer<NativeNotificationDetails> details, int size);
+
+/// A callback that is run once with the result of a notification query. The receiver releases
+/// [details] with [freeDetailsArray]; it is null when [size] is 0.
+typedef NativeQueryCallback =
+    ffi.Pointer<ffi.NativeFunction<NativeQueryCallbackFunction>>;
 
 /// See: https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.notificationupdateresult
 enum NativeUpdateResult {
@@ -418,3 +430,11 @@ enum NativeUpdateResult {
     _ => throw ArgumentError('Unknown value for NativeUpdateResult: $value'),
   };
 }
+
+typedef NativeUpdateCallbackFunction =
+    ffi.Void Function(ffi.UnsignedInt result);
+typedef DartNativeUpdateCallbackFunction = void Function(int result);
+
+/// A callback that is run once with the result of [updateNotification].
+typedef NativeUpdateCallback =
+    ffi.Pointer<ffi.NativeFunction<NativeUpdateCallbackFunction>>;

@@ -13,50 +13,11 @@ import 'base.dart';
 
 const String _nativeLibraryName = 'flutter_local_notifications_windows.dll';
 
-NotificationsPluginBindings _backgroundBindings() =>
-    NotificationsPluginBindings(DynamicLibrary.open(_nativeLibraryName));
-
-List<int> _queryNotificationIds((int pluginAddress, bool pending) request) {
-  final NotificationsPluginBindings bindings = _backgroundBindings();
-  final Pointer<NativePlugin> plugin = Pointer<NativePlugin>.fromAddress(
-    request.$1,
-  );
-  return using((Arena arena) {
-    final Pointer<Int> length = arena<Int>();
-    final Pointer<NativeNotificationDetails> array = request.$2
-        ? bindings.getPendingNotifications(plugin, length)
-        : bindings.getActiveNotifications(plugin, length);
-    try {
-      if (length.value < 0 || (length.value > 0 && array == nullptr)) {
-        throw StateError('Invalid native notification query array');
-      }
-      return <int>[
-        for (int index = 0; index < length.value; index++) array[index].id,
-      ];
-    } finally {
-      bindings.freeDetailsArray(array);
-    }
-  });
-}
-
-int _updateNotificationBindings(
-  (int pluginAddress, int id, Map<String, String> values) request,
-) {
-  final NotificationsPluginBindings bindings = _backgroundBindings();
-  final Pointer<NativePlugin> plugin = Pointer<NativePlugin>.fromAddress(
-    request.$1,
-  );
-  return using((Arena arena) {
-    return bindings
-        .updateNotification(plugin, request.$2, request.$3.toNativeMap(arena))
-        .value;
-  });
-}
-
+// Deleting the plugin joins its worker, so it runs on a helper isolate.
 void _disposeNativePlugin(int pluginAddress) {
-  _backgroundBindings().disposePlugin(
-    Pointer<NativePlugin>.fromAddress(pluginAddress),
-  );
+  NotificationsPluginBindings(
+    DynamicLibrary.open(_nativeLibraryName),
+  ).disposePlugin(Pointer<NativePlugin>.fromAddress(pluginAddress));
 }
 
 extension on String {
@@ -98,6 +59,9 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   int _blockingCalls = 0;
   bool _disposeRequested = false;
   bool _nativeDisposalStarted = false;
+
+  /// Completes with whether native teardown succeeded; null when none is pending.
+  Completer<bool>? _teardown;
   NativeCallable<NativeNotificationCallbackFunction>? _launchCallback;
 
   /// The last recorded launch details, if any.
@@ -112,22 +76,35 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
 
   /// Calls made while initializing share the first call's settings and result.
   /// After a false result, call [initialize] again to retry or [dispose].
+  /// After [dispose], it waits for native teardown and starts over.
   @override
   Future<bool> initialize({
     required WindowsInitializationSettings settings,
     DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
   }) async {
+    final Completer<bool>? teardown = _teardown;
+    if (teardown != null) {
+      if (!await teardown.future) {
+        throw StateError(
+          'Flutter Local Notifications could not be released; call dispose again',
+        );
+      }
+      return initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: onDidReceiveNotificationResponse,
+      );
+    }
+    if (_disposeRequested) {
+      throw StateError(
+        'Flutter Local Notifications could not be released; call dispose again',
+      );
+    }
     if (_isReady) {
       return true;
     }
     final Future<bool>? pending = _initialization;
     if (pending != null) {
       return pending;
-    }
-    if (_disposeRequested || _nativeDisposalStarted) {
-      throw StateError(
-        'Flutter Local Notifications cannot be reinitialized after dispose',
-      );
     }
     // The C++ code will crash if there's an invalid GUID, so check it before
     // createPlugin starts the native worker thread.
@@ -168,6 +145,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       } else {
         // Native registration was cleared on the worker; the same instance can retry.
         userCallback = null;
+        _launchCallback?.keepIsolateAlive = false;
         final NativeLaunchDetails? details = _details;
         _details = null;
         if (details != null) {
@@ -191,6 +169,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
               (NativeLaunchDetails details) =>
                   _onDidReceiveNotificationResponse(details),
             );
+    callback.keepIsolateAlive = true;
     _initialization = completer.future;
     // dispose() waits for the queued init, like any other in-flight native call.
     _beginBlockingCall();
@@ -245,6 +224,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     if (details != null) {
       _bindings.freeLaunchDetails(details);
     }
+    _teardown ??= Completer<bool>();
     _finishDisposeIfIdle();
   }
 
@@ -258,21 +238,27 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   }
 
   Future<void> _disposeNativePluginAsync(int pluginAddress) async {
+    bool released = false;
     try {
       await Isolate.run(() => _disposeNativePlugin(pluginAddress));
+      released = true;
     } catch (_) {
       // Keep the callback open until the native owner is released; calling
       // dispose again retries. Rethrowing here would surface as unhandled.
-      _nativeDisposalStarted = false;
-      return;
     }
-    _plugin = nullptr;
-    _disposeRequested = false;
-    _launchCallback?.close();
-    _launchCallback = null;
-    if (identical(instance, this)) {
-      instance = null;
+    _nativeDisposalStarted = false;
+    if (released) {
+      _plugin = nullptr;
+      _disposeRequested = false;
+      _launchCallback?.close();
+      _launchCallback = null;
+      if (identical(instance, this)) {
+        instance = null;
+      }
     }
+    final Completer<bool>? teardown = _teardown;
+    _teardown = null;
+    teardown?.complete(released);
   }
 
   void _beginBlockingCall() {
@@ -290,9 +276,8 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     final bool accepting =
         _isReady || (_initialization != null && !_disposeRequested);
     if (!accepting) {
-      // dispose can be waiting for a helper-isolate query. The native callback
-      // remains registered until that query completes, so release late details
-      // instead of leaking their native strings.
+      // dispose can be waiting for an in-flight native call. The callback stays
+      // registered until then, so free late details instead of leaking them.
       _bindings.freeLaunchDetails(details);
       return;
     } else if (_details != null) {
@@ -337,18 +322,12 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
         'Flutter Local Notifications must be initialized before use',
       );
     }
-    final int pluginAddress = _plugin.address;
-    _beginBlockingCall();
-    try {
-      final List<int> ids = await Isolate.run(
-        () => _queryNotificationIds((pluginAddress, false)),
-      );
-      return <ActiveNotification>[
-        for (final int id in ids) ActiveNotification(id: id),
-      ];
-    } finally {
-      _endBlockingCall();
-    }
+    final List<int> ids = await _queryNotificationIds(
+      _bindings.getActiveNotifications,
+    );
+    return <ActiveNotification>[
+      for (final int id in ids) ActiveNotification(id: id),
+    ];
   }
 
   @override
@@ -358,18 +337,52 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
         'Flutter Local Notifications must be initialized before use',
       );
     }
-    final int pluginAddress = _plugin.address;
-    _beginBlockingCall();
-    try {
-      final List<int> ids = await Isolate.run(
-        () => _queryNotificationIds((pluginAddress, true)),
-      );
-      return <PendingNotificationRequest>[
-        for (final int id in ids)
-          PendingNotificationRequest(id, null, null, null),
-      ];
-    } finally {
+    final List<int> ids = await _queryNotificationIds(
+      _bindings.getPendingNotifications,
+    );
+    return <PendingNotificationRequest>[
+      for (final int id in ids)
+        PendingNotificationRequest(id, null, null, null),
+    ];
+  }
+
+  /// Queues [query] behind every earlier call; the calling isolate never waits.
+  Future<List<int>> _queryNotificationIds(
+    bool Function(Pointer<NativePlugin>, NativeQueryCallback) query,
+  ) {
+    final Completer<List<int>> completer = Completer<List<int>>();
+    late final NativeCallable<NativeQueryCallbackFunction> onResult;
+    onResult = NativeCallable<NativeQueryCallbackFunction>.listener((
+      Pointer<NativeNotificationDetails> array,
+      int length,
+    ) {
+      onResult.close();
+      if (length < 0 || (length > 0 && array == nullptr)) {
+        completer.completeError(
+          StateError('Invalid native notification query array'),
+        );
+      } else {
+        completer.complete(<int>[
+          for (int index = 0; index < length; index++) array[index].id,
+        ]);
+      }
+      _bindings.freeDetailsArray(array);
       _endBlockingCall();
+    });
+    _queueNativeCall(onResult, () => query(_plugin, onResult.nativeFunction));
+    return completer.future;
+  }
+
+  /// Counts [call] as in flight until its [onResult] runs, so [dispose] waits.
+  void _queueNativeCall(
+    NativeCallable<Function> onResult,
+    bool Function() call,
+  ) {
+    _beginBlockingCall();
+    if (!call()) {
+      onResult.close();
+      _endBlockingCall();
+      throw StateError('Flutter Local Notifications is shutting down');
     }
   }
 
@@ -568,16 +581,28 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
         'Flutter Local Notifications must be initialized before use',
       );
     }
-    final int pluginAddress = _plugin.address;
-    final Map<String, String> values = Map<String, String>.of(bindings);
-    _beginBlockingCall();
-    try {
-      final int result = await Isolate.run(
-        () => _updateNotificationBindings((pluginAddress, id, values)),
-      );
-      return getUpdateResult(NativeUpdateResult.fromValue(result));
-    } finally {
+    final Completer<NotificationUpdateResult> completer =
+        Completer<NotificationUpdateResult>();
+    late final NativeCallable<NativeUpdateCallbackFunction> onResult;
+    onResult = NativeCallable<NativeUpdateCallbackFunction>.listener((
+      int result,
+    ) {
+      onResult.close();
+      completer.complete(getUpdateResult(NativeUpdateResult.fromValue(result)));
       _endBlockingCall();
-    }
+    });
+    // updateNotification copies the bindings before it returns.
+    _queueNativeCall(
+      onResult,
+      () => using(
+        (Arena arena) => _bindings.updateNotification(
+          _plugin,
+          id,
+          bindings.toNativeMap(arena),
+          onResult.nativeFunction,
+        ),
+      ),
+    );
+    return completer.future;
   }
 }
