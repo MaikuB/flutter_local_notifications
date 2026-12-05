@@ -240,19 +240,39 @@ public class FlutterLocalNotificationsPlugin
     ArrayList<NotificationDetails> scheduledNotifications = loadScheduledNotifications(context);
     for (NotificationDetails notificationDetails : scheduledNotifications) {
       try {
-        if (notificationDetails.repeatInterval != null
-            || notificationDetails.repeatIntervalMilliseconds != null) {
-          repeatNotification(context, notificationDetails, false);
-        } else if (notificationDetails.timeZoneName != null) {
-          zonedScheduleNotification(context, notificationDetails, false);
-        } else {
-          scheduleNotification(context, notificationDetails, false);
-        }
+        rescheduleNotification(context, notificationDetails, false);
       } catch (ExactAlarmPermissionException e) {
         Log.e(TAG, e.getMessage());
-        removeNotificationFromCache(context, notificationDetails.id);
+        useInexactAlarm(notificationDetails);
+        rescheduleNotification(context, notificationDetails, true);
       }
     }
+  }
+
+  private static void rescheduleNotification(
+      Context context,
+      NotificationDetails notificationDetails,
+      Boolean updateScheduledNotificationsCache) {
+    if (notificationDetails.repeatInterval != null
+        || notificationDetails.repeatIntervalMilliseconds != null) {
+      repeatNotification(context, notificationDetails, updateScheduledNotificationsCache);
+    } else if (notificationDetails.timeZoneName != null) {
+      zonedScheduleNotification(context, notificationDetails, updateScheduledNotificationsCache);
+    } else {
+      scheduleNotification(context, notificationDetails, updateScheduledNotificationsCache);
+    }
+  }
+
+  /**
+   * Without exact-alarm access, an exact or alarm-clock mode throws {@link
+   * ExactAlarmPermissionException}. Called from Dart, that reaches the app, which can react. After a
+   * reboot or an app update, and for the next occurrence of a repeating notification, there is no
+   * caller to react, so the notification is armed and stored as {@link
+   * ScheduleMode#inexactAllowWhileIdle} instead of being dropped. It may come later than scheduled,
+   * but it comes. The app can schedule it as exact again once it has the access.
+   */
+  private static void useInexactAlarm(NotificationDetails notificationDetails) {
+    notificationDetails.scheduleMode = ScheduleMode.inexactAllowWhileIdle;
   }
 
   static void scheduleNextNotification(Context context, NotificationDetails notificationDetails) {
@@ -269,7 +289,14 @@ public class FlutterLocalNotificationsPlugin
       }
     } catch (ExactAlarmPermissionException e) {
       Log.e(TAG, e.getMessage());
-      removeNotificationFromCache(context, notificationDetails.id);
+      useInexactAlarm(notificationDetails);
+      if (notificationDetails.scheduledNotificationRepeatFrequency != null
+          || notificationDetails.matchDateTimeComponents != null) {
+        // scheduledDateTime already holds the next occurrence.
+        zonedScheduleNotification(context, notificationDetails, true);
+      } else {
+        scheduleNextRepeatingNotification(context, notificationDetails);
+      }
     }
   }
 
