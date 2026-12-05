@@ -1,11 +1,13 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <optional>
 
 #include <windows.h>  // <-- This must be the first Windows header
 #include <winrt/Windows.UI.Notifications.h>
 
+#include "callback_gate.hpp"
 #include "ffi_api.h"
 #include "worker.hpp"
 
@@ -38,7 +40,7 @@ struct NativePlugin {
   optional<ToastNotifier> notifier;
 
   /// A callback to run when a notification is pressed, when the app is or is not running.
-  NativeNotificationCallback callback;
+  std::shared_ptr<NotificationCallbackGate> callbackGate;
 
   /// The cookie from `CoRegisterClassObject`. Zero until the callback is registered.
   DWORD registration = 0;
@@ -51,10 +53,17 @@ struct NativePlugin {
   // [worker] is destroyed first and tears its apartment down, so everything created
   // in that apartment is released on the worker beforehand.
   ~NativePlugin() {
-    worker.invoke([this] {
-      if (registration != 0) CoRevokeClassObject(registration);
-      notifier.reset();
-    });
+    worker.invoke([this] { resetRegistration(); });
+  }
+
+  // Runs on the worker after a failed init or before its apartment is released.
+  void resetRegistration() {
+    isReady = false;
+    if (callbackGate) callbackGate->close();
+    callbackGate.reset();
+    if (registration != 0) CoRevokeClassObject(registration);
+    registration = 0;
+    notifier.reset();
   }
 
   /// Registers the given [callback] to run when a notification is pressed.

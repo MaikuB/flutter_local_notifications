@@ -68,12 +68,19 @@ typedef void (*NativeNotificationCallback)(NativeLaunchDetails details);
 /// A callback that is run once, with whether [init] succeeded.
 typedef void (*NativeInitCallback)(bool success);
 
+/// A callback that is run once with the result of a notification query. The receiver releases
+/// [details] with [freeDetailsArray]; it is null when [size] is 0.
+typedef void (*NativeQueryCallback)(NativeNotificationDetails* details, int size);
+
 // See: https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.notificationupdateresult
 typedef enum NativeUpdateResult {
   success = 0,
   failed = 1,
   notFound = 2,
 } NativeUpdateResult;
+
+/// A callback that is run once with the result of [updateNotification].
+typedef void (*NativeUpdateCallback)(NativeUpdateResult result);
 
 /// Checks whether the current application has package identity.
 ///
@@ -113,8 +120,12 @@ FFI_PLUGIN_EXPORT bool scheduleNotification(NativePlugin* plugin, int id, char* 
 /// String values in the `<binding>` element of the XML can be placeholders instead of values,
 /// for example, `<text>{name}</text>` and then call this function with a map with a `name` key,
 /// and any string value, and the notification will be updated with that value where `name` was.
-FFI_PLUGIN_EXPORT NativeUpdateResult
-updateNotification(NativePlugin* plugin, int id, NativeStringMap bindings);
+///
+/// Runs after every call queued before it; [onResult] reports the result. Returns false, and
+/// never calls [onResult], if the work could not be queued.
+FFI_PLUGIN_EXPORT bool updateNotification(
+  NativePlugin* plugin, int id, NativeStringMap bindings, NativeUpdateCallback onResult
+);
 
 /// Cancels all notifications.
 FFI_PLUGIN_EXPORT void cancelAll(NativePlugin* plugin);
@@ -123,14 +134,14 @@ FFI_PLUGIN_EXPORT void cancelAll(NativePlugin* plugin);
 FFI_PLUGIN_EXPORT void cancelNotification(NativePlugin* plugin, int id);
 
 /// Gets all notifications that have already been shown but are still in the Action center.
-FFI_PLUGIN_EXPORT NativeNotificationDetails* getActiveNotifications(
-  NativePlugin* plugin, int* size
-);
+///
+/// Queued like [updateNotification]; [onResult] receives the notifications.
+FFI_PLUGIN_EXPORT bool getActiveNotifications(NativePlugin* plugin, NativeQueryCallback onResult);
 
 /// Gets all notifications that have been scheduled but not yet shown.
-FFI_PLUGIN_EXPORT NativeNotificationDetails* getPendingNotifications(
-  NativePlugin* plugin, int* size
-);
+///
+/// Queued like [updateNotification]; [onResult] receives the notifications.
+FFI_PLUGIN_EXPORT bool getPendingNotifications(NativePlugin* plugin, NativeQueryCallback onResult);
 
 /// Releases the memory associated with a [NativeNotificationDetails] array.
 FFI_PLUGIN_EXPORT void freeDetailsArray(NativeNotificationDetails* ptr);

@@ -17,16 +17,6 @@ NativeStringMap toNativeMap(vector<StringMapEntry> entries) {
   return {array, size};
 }
 
-NotificationData dataFromMap(NativeStringMap map) {
-  NotificationData data;
-  for (int index = 0; index < map.size; index++) {
-    const auto key = winrt::to_hstring(map.entries[index].key);
-    const auto value = winrt::to_hstring(map.entries[index].value);
-    data.Values().Insert(key, value);
-  }
-  return data;
-}
-
 vector<std::pair<string, string>> copyMap(NativeStringMap map) {
   vector<std::pair<string, string>> pairs;
   pairs.reserve(map.size);
