@@ -23,15 +23,16 @@
 
 'use strict';
 
-const appUrl = new URL(self.location.href).searchParams.get('base');
+const appRoot = new URL(self.location.href.split('assets/packages/')[0]);
 
 // Handles a clicked notification.
 //
-// If the site is open, sends the information to the site using postMessage().
-// Otherwise, open the site with notification details as query parameters.
+// If an app tab is open, focuses it and sends the details via postMessage().
+// Otherwise, opens the app with the details as query parameters.
 async function _handleNotif(event) {
   let appClients = (await clients.matchAll({ type: 'window', includeUncontrolled: true }))
-    .filter(client => client.url.startsWith(appUrl));
+    // Path only: clients are same-origin. The added '/' also matches `/app` for `/app/`.
+    .filter(client => (new URL(client.url).pathname + '/').startsWith(appRoot.pathname));
 
   // Extract reply text if available (Chrome-only feature for text input actions)
   // Note: event.reply is only available in Chrome and only for text input actions
@@ -48,14 +49,12 @@ async function _handleNotif(event) {
   };
 
   if (appClients.length == 0) {
-    // No clients are open, so open a new window with notification details
-    let url = `${appUrl}?notification_id=${encodeURIComponent(message.id)}`
+    let url = `${appRoot.href}?notification_id=${encodeURIComponent(message.id)}`
       + `&notification_payload=${encodeURIComponent(message.payload)}`
       + `&notification_action=${encodeURIComponent(message.action)}`
       + `&notification_reply=${encodeURIComponent(message.reply)}`;
     await clients.openWindow(url);
   } else {
-    // At least one client is open, focus on the first one and send the message to it
     let client = appClients[0];
     try {
       await client.focus();
@@ -69,7 +68,7 @@ async function _handleNotif(event) {
   event.notification.close();
 }
 
-// waitUntil keeps the worker alive until focus, postMessage, and openWindow finish.
+// waitUntil keeps the worker alive until the click is handled.
 self.addEventListener("notificationclick", event => event.waitUntil(_handleNotif(event)));
 
 // Normally, a service worker only takes effect the _next_ time it is installed.

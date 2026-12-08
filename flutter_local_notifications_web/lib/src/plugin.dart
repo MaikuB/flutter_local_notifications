@@ -13,44 +13,25 @@ import 'handler.dart';
 import 'permission.dart';
 import 'utils.dart';
 
-/// Activation is normally sub-second (no install work, skipWaiting); this only
-/// guards against a stuck worker. Hitting it fails initialize(), so leave some
-/// margin for slow devices.
+/// Catches a stuck worker. Activation is normally sub-second; keep slack for
+/// slow devices, since a timeout makes initialize() return false.
 const Duration _serviceWorkerActivationTimeout = Duration(seconds: 4);
 
 Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) async {
-  final Completer<void> completer = Completer<void>();
-  final List<ServiceWorker> watched = <ServiceWorker>[];
-  late final JSFunction onChange;
-  void check() {
-    if (completer.isCompleted) {
-      return;
-    }
+  final Stopwatch elapsed = Stopwatch()..start();
+  while (true) {
     final ServiceWorker? worker =
         registration.installing ?? registration.waiting ?? registration.active;
-    if (worker == null) {
-      // Wait for updatefound to populate a worker slot.
+    if (worker?.state == 'activated') {
       return;
     }
-    if (worker.state == 'activated') {
-      completer.complete();
-      return;
+    if (elapsed.elapsed > _serviceWorkerActivationTimeout) {
+      throw TimeoutException(
+        'Service worker not activated',
+        _serviceWorkerActivationTimeout,
+      );
     }
-    // Re-resolves from the registration after `redundant`.
-    worker.addEventListener('statechange', onChange);
-    watched.add(worker);
-  }
-
-  onChange = ((Event _) => check()).toJS;
-  registration.addEventListener('updatefound', onChange);
-  check();
-  try {
-    await completer.future.timeout(_serviceWorkerActivationTimeout);
-  } finally {
-    registration.removeEventListener('updatefound', onChange);
-    for (final ServiceWorker worker in watched) {
-      worker.removeEventListener('statechange', onChange);
-    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 }
 
@@ -173,11 +154,10 @@ class WebFlutterLocalNotificationsPlugin
       // See: https://github.com/flutter/flutter/issues/145828
       final ServiceWorkerContainer serviceWorker =
           window.navigator.serviceWorker;
-      // Version query busts the browser cache for the worker script.
-      // NOTE: update version from pubspec.yaml whenever you update the service worker file
-      final String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js'
-          '?v=2.0.0-dev.1&base=${Uri.encodeComponent(document.baseURI)}';
+      // `v` busts the cached worker script; bump it to the pubspec version on
+      // every worker change.
+      const String jsPath =
+          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.0-dev.1';
 
       _registration = await serviceWorker.register(jsPath.toJS).toDart;
 
