@@ -20,6 +20,10 @@ bool hasPackageIdentity() {
   return error != APPMODEL_ERROR_NO_PACKAGE;
 }
 
+bool wasLaunchedByNotification() {
+  return wcsstr(GetCommandLineW(), kNotificationActivatedArgument) != nullptr;
+}
+
 NativePlugin* createPlugin() { return new NativePlugin(); }
 
 // Teardown waits for the worker, which may be stuck in a COM call, so it never runs

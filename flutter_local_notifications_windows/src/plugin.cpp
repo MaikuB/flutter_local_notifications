@@ -173,9 +173,8 @@ void UpdateRegistry(
     wchar_t exePath[MAX_PATH] {};
     const DWORD length = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
     winrt::check_bool(length > 0 && length < MAX_PATH);
-    // Same argument as the Windows App SDK, so the app can tell a notification click launched it.
     const std::wstring command =
-      L"\"" + std::wstring(exePath, length) + L"\" ----AppNotificationActivated:";
+      L"\"" + std::wstring(exePath, length) + L"\" " + kNotificationActivatedArgument;
     winrt::check_win32(RegSetValueExW(
       localServerKey.get(), nullptr, 0, REG_SZ, reinterpret_cast<const BYTE*>(command.c_str()),
       static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))

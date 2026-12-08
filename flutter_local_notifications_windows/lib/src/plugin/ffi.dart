@@ -55,12 +55,18 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// Completes once a pending [initialize] finishes; null when none is pending.
   Future<bool>? _initialization;
 
-  /// The last recorded launch details, if any.
+  /// The details of the notification press that launched the app, if any.
   ///
-  /// If the app is opened with a notification, this can be read with
-  /// [getNotificationAppLaunchDetails]. If a notification is pressed while the
-  /// app is running, this will be passed to [userCallback].
+  /// Read with [getNotificationAppLaunchDetails]. Presses while the app is
+  /// running are passed to [userCallback] instead.
   NativeLaunchDetails? _details;
+
+  /// Completes when the press that launched the app arrives. Null if a
+  /// notification press didn't launch the app.
+  Completer<void>? _launch;
+
+  /// Whether an instance in this process already waited for the launch press.
+  static bool _launchClaimed = false;
 
   /// A callback from [initialize] to run when a notification is pressed.
   DidReceiveNotificationResponseCallback? userCallback;
@@ -103,6 +109,10 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     final Pointer<NativePlugin> plugin = _bindings.createPlugin();
     _plugin = plugin;
     instance = this;
+    if (!_launchClaimed && _bindings.wasLaunchedByNotification()) {
+      _launchClaimed = true;
+      _launch = Completer<void>();
+    }
     userCallback = onDidReceiveNotificationResponse;
     final Completer<bool> completer = Completer<bool>();
     final NativeCallable<NativeNotificationCallbackFunction> launchCallback =
@@ -207,18 +217,15 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     // A launch activation can arrive before init reports back.
     if (!_isReady && _initialization == null) {
       return;
-    } else if (_details != null) {
-      _bindings.freeLaunchDetails(_details!);
     }
-    _details = details;
-    final Map<String, String> data = details.data.toMap();
-    final String payload = _payloadOf(details);
-    final NotificationResponse response = NotificationResponse(
-      notificationResponseType: getResponseType(details.launchType),
-      payload: payload,
-      actionId: payload,
-      data: data,
-    );
+    final Completer<void>? launch = _launch;
+    if (launch != null && !launch.isCompleted) {
+      _details = details;
+      launch.complete();
+      return;
+    }
+    final NotificationResponse response = _responseOf(details);
+    _bindings.freeLaunchDetails(details);
     userCallback?.call(response);
   }
 
@@ -286,20 +293,31 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
         'Flutter Local Notifications must be initialized before use',
       );
     }
+    final Completer<void>? launch = _launch;
+    if (launch != null && !launch.isCompleted) {
+      // Same timeout as the Windows App SDK.
+      await launch.future.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => launch.complete(),
+      );
+    }
     final NativeLaunchDetails? details = _details;
     if (details == null) {
       return null;
     }
-    final Map<String, String> data = details.data.toMap();
-    final String payload = _payloadOf(details);
     return NotificationAppLaunchDetails(
       details.didLaunch,
-      notificationResponse: NotificationResponse(
-        notificationResponseType: getResponseType(details.launchType),
-        payload: payload,
-        actionId: payload,
-        data: data,
-      ),
+      notificationResponse: _responseOf(details),
+    );
+  }
+
+  NotificationResponse _responseOf(NativeLaunchDetails details) {
+    final String payload = _payloadOf(details);
+    return NotificationResponse(
+      notificationResponseType: getResponseType(details.launchType),
+      payload: payload,
+      actionId: payload,
+      data: details.data.toMap(),
     );
   }
 
