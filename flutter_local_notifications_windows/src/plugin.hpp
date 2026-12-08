@@ -32,6 +32,7 @@ struct NativePlugin {
   winrt::hstring aumid;
 
   /// The group assigned to notifications when [hasIdentity] is false, needed to remove them by tag.
+  /// Empty when no group was given or [hasIdentity] is true.
   winrt::hstring group;
 
   /// The API responsible for showing notifications. Null if [isReady] is false.

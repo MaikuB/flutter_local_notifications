@@ -39,13 +39,13 @@ bool init(
   const string clsid(guid);
   string icon;
   if (iconPath != nullptr) icon = string(iconPath);
-  const string group(groupName);
+  const string group(groupName != nullptr ? groupName : "");
   return plugin->worker.post([plugin, name, aumid, clsid, icon, group, callback, onReady] {
     try {
       if (plugin->registerApp(aumid, name, clsid, icon, callback)) {
         plugin->hasIdentity = hasPackageIdentity();
         plugin->aumid = winrt::to_hstring(aumid);
-        plugin->group = winrt::to_hstring(group);
+        if (!plugin->hasIdentity) plugin->group = winrt::to_hstring(group);
         plugin->notifier = plugin->hasIdentity
           ? ToastNotificationManager::CreateToastNotifier()
           : ToastNotificationManager::CreateToastNotifier(plugin->aumid);
@@ -96,7 +96,7 @@ bool showNotification(NativePlugin* plugin, int id, char* xml, NativeStringMap b
     }
     ToastNotification notification(doc);
     notification.Tag(winrt::to_hstring(id));
-    if (!plugin->hasIdentity) notification.Group(plugin->group);
+    if (!plugin->group.empty()) notification.Group(plugin->group);
     notification.Data(dataFromPairs(bindingsCopy));
     plugin->notifier.value().Show(notification);
   });
@@ -121,13 +121,13 @@ bool scheduleNotification(NativePlugin* plugin, int id, char* xml, int64_t time)
     if (deliveryTime <= winrt::clock::now()) {
       ToastNotification notification(doc);
       notification.Tag(tag);
-      if (!plugin->hasIdentity) notification.Group(plugin->group);
+      if (!plugin->group.empty()) notification.Group(plugin->group);
       plugin->notifier.value().Show(notification);
       return;
     }
     ScheduledToastNotification notification(doc, deliveryTime);
     notification.Tag(tag);
-    if (!plugin->hasIdentity) notification.Group(plugin->group);
+    if (!plugin->group.empty()) notification.Group(plugin->group);
     plugin->notifier.value().AddToSchedule(notification);
   });
   return true;
@@ -139,7 +139,7 @@ NativeUpdateResult updateNotification(NativePlugin* plugin, int id, NativeString
     if (!plugin->isReady) return;
     const auto tag = winrt::to_hstring(id);
     const auto data = dataFromMap(bindings);
-    const auto updated = plugin->hasIdentity
+    const auto updated = plugin->group.empty()
       ? plugin->notifier.value().Update(data, tag)
       : plugin->notifier.value().Update(data, tag, plugin->group);
     result = static_cast<NativeUpdateResult>(updated);
@@ -167,7 +167,7 @@ void cancelNotification(NativePlugin* plugin, int id) {
       const auto history = ToastNotificationManager::History();
       if (plugin->hasIdentity)
         history.Remove(tag);
-      else
+      else if (!plugin->group.empty())
         history.Remove(tag, plugin->group, plugin->aumid);
     } catch (winrt::hresult_error&) {
       // Toast not found

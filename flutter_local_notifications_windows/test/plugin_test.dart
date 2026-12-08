@@ -88,6 +88,42 @@ void main() => group('Plugin', () {
     }
   });
 
+  test('lists active notifications without a group', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(settings: goodSettings);
+    await plugin.cancelAll();
+    await plugin.show(id: 600, title: 'title');
+    final List<ActiveNotification> active = await plugin
+        .getActiveNotifications();
+    expect(active.map((ActiveNotification n) => n.id), contains(600));
+    await plugin.cancelAll();
+    plugin.dispose();
+  });
+
+  test('cancels a shown notification with a group', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(
+      settings: const WindowsInitializationSettings(
+        appName: 'test',
+        appUserModelId: 'com.test.test',
+        guid: 'a8c22b55-049e-422f-b30f-863694de08c8',
+        groupName: 'test',
+      ),
+    );
+    await plugin.cancelAll();
+    await plugin.show(id: 601, title: 'title');
+    final List<ActiveNotification> shown = await plugin
+        .getActiveNotifications();
+    expect(shown.map((ActiveNotification n) => n.id), contains(601));
+    await plugin.cancel(id: 601);
+    final List<ActiveNotification> active = await plugin
+        .getActiveNotifications();
+    expect(active.map((ActiveNotification n) => n.id), isNot(contains(601)));
+    plugin.dispose();
+  });
+
   test('rejects GUIDs with non-hex digits', () async {
     final FlutterLocalNotificationsWindows plugin =
         FlutterLocalNotificationsWindows();
