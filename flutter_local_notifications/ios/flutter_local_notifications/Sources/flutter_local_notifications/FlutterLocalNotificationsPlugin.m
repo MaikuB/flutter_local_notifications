@@ -552,7 +552,8 @@ static FlutterError *getFlutterError(NSError *error) {
     providesAppNotificationSettings:(bool)providesAppNotificationSettings
                              result:(FlutterResult _Nonnull)result {
   if (!soundPermission && !alertPermission && !badgePermission &&
-      !criticalPermission && !providesAppNotificationSettings) {
+      !provisionalPermission && !criticalPermission &&
+      !providesAppNotificationSettings) {
     result(@NO);
     return;
   }
@@ -875,7 +876,8 @@ static FlutterError *getFlutterError(NSError *error) {
   NSString *timeZoneName = arguments[TIME_ZONE_NAME];
 
   NSNumber *matchDateComponents = arguments[MATCH_DATE_TIME_COMPONENTS];
-  NSCalendar *calendar = [NSCalendar currentCalendar];
+  NSCalendar *calendar = [[NSCalendar alloc]
+      initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
   NSTimeZone *timezone = [NSTimeZone timeZoneWithName:timeZoneName];
   NSISO8601DateFormatter *dateFormatter = [[NSISO8601DateFormatter alloc] init];
   [dateFormatter setTimeZone:timezone];
@@ -887,8 +889,9 @@ static FlutterError *getFlutterError(NSError *error) {
   if (matchDateComponents != nil) {
     if ([matchDateComponents integerValue] == Time) {
       NSDateComponents *dateComponents =
-          [calendar components:(NSCalendarUnitHour | NSCalendarUnitMinute |
-                                NSCalendarUnitSecond | NSCalendarUnitTimeZone)
+          [calendar components:(NSCalendarUnitCalendar | NSCalendarUnitHour |
+                                NSCalendarUnitMinute | NSCalendarUnitSecond |
+                                NSCalendarUnitTimeZone)
                       fromDate:date];
       return [UNCalendarNotificationTrigger
           triggerWithDateMatchingComponents:dateComponents
@@ -896,27 +899,28 @@ static FlutterError *getFlutterError(NSError *error) {
 
     } else if ([matchDateComponents integerValue] == DayOfWeekAndTime) {
       NSDateComponents *dateComponents =
-          [calendar components:(NSCalendarUnitWeekday | NSCalendarUnitHour |
-                                NSCalendarUnitMinute | NSCalendarUnitSecond |
-                                NSCalendarUnitTimeZone)
+          [calendar components:(NSCalendarUnitCalendar | NSCalendarUnitWeekday |
+                                NSCalendarUnitHour | NSCalendarUnitMinute |
+                                NSCalendarUnitSecond | NSCalendarUnitTimeZone)
                       fromDate:date];
       return [UNCalendarNotificationTrigger
           triggerWithDateMatchingComponents:dateComponents
                                     repeats:YES];
     } else if ([matchDateComponents integerValue] == DayOfMonthAndTime) {
       NSDateComponents *dateComponents =
-          [calendar components:(NSCalendarUnitDay | NSCalendarUnitHour |
-                                NSCalendarUnitMinute | NSCalendarUnitSecond |
-                                NSCalendarUnitTimeZone)
+          [calendar components:(NSCalendarUnitCalendar | NSCalendarUnitDay |
+                                NSCalendarUnitHour | NSCalendarUnitMinute |
+                                NSCalendarUnitSecond | NSCalendarUnitTimeZone)
                       fromDate:date];
       return [UNCalendarNotificationTrigger
           triggerWithDateMatchingComponents:dateComponents
                                     repeats:YES];
     } else if ([matchDateComponents integerValue] == DateAndTime) {
       NSDateComponents *dateComponents =
-          [calendar components:(NSCalendarUnitMonth | NSCalendarUnitDay |
-                                NSCalendarUnitHour | NSCalendarUnitMinute |
-                                NSCalendarUnitSecond | NSCalendarUnitTimeZone)
+          [calendar components:(NSCalendarUnitCalendar | NSCalendarUnitMonth |
+                                NSCalendarUnitDay | NSCalendarUnitHour |
+                                NSCalendarUnitMinute | NSCalendarUnitSecond |
+                                NSCalendarUnitTimeZone)
                       fromDate:date];
       return [UNCalendarNotificationTrigger
           triggerWithDateMatchingComponents:dateComponents
@@ -924,11 +928,12 @@ static FlutterError *getFlutterError(NSError *error) {
     }
     return nil;
   }
-  NSDateComponents *dateComponents = [calendar
-      components:(NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay |
-                  NSCalendarUnitHour | NSCalendarUnitMinute |
-                  NSCalendarUnitSecond | NSCalendarUnitTimeZone)
-        fromDate:date];
+  NSDateComponents *dateComponents =
+      [calendar components:(NSCalendarUnitCalendar | NSCalendarUnitYear |
+                            NSCalendarUnitMonth | NSCalendarUnitDay |
+                            NSCalendarUnitHour | NSCalendarUnitMinute |
+                            NSCalendarUnitSecond | NSCalendarUnitTimeZone)
+                  fromDate:date];
   return [UNCalendarNotificationTrigger
       triggerWithDateMatchingComponents:dateComponents
                                 repeats:NO];
@@ -999,7 +1004,10 @@ static FlutterError *getFlutterError(NSError *error) {
       [UNUserNotificationCenter currentNotificationCenter];
   [center addNotificationRequest:notificationRequest
            withCompletionHandler:^(NSError *_Nullable error) {
-             if (error == nil) {
+             // iOS 27 returns errors where earlier versions failed silently,
+             // such as when notifications aren't authorized, so errors in this
+             // domain are ignored
+             if (error == nil || [error.domain isEqualToString:UNErrorDomain]) {
                result(nil);
                return;
              }

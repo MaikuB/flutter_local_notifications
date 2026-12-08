@@ -157,7 +157,7 @@ class WebFlutterLocalNotificationsPlugin
       // `v` busts the cached worker script; bump it to the pubspec version on
       // every worker change.
       const String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.0-dev.1';
+          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.0';
 
       _registration = await serviceWorker.register(jsPath.toJS).toDart;
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -15,13 +16,13 @@ void _globalLaunchCallback(NativeLaunchDetails details) {
   );
 }
 
+final RegExp _guidPattern = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+  r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
 extension on String {
-  bool get isValidGuid =>
-      length == 36 &&
-      this[8] == '-' &&
-      this[13] == '-' &&
-      this[18] == '-' &&
-      this[23] == '-';
+  bool get isValidGuid => _guidPattern.hasMatch(this);
 }
 
 /// The Windows implementation of `package:flutter_local_notifications`.
@@ -42,14 +43,17 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   late final NotificationsPluginBindings _bindings =
       NotificationsPluginBindings(_library);
 
-  final DynamicLibrary _library = DynamicLibrary.open(
+  late final DynamicLibrary _library = DynamicLibrary.open(
     'flutter_local_notifications_windows.dll',
   );
 
   /// A pointer to the C++ handler class.
-  late final Pointer<NativePlugin> _plugin;
+  late Pointer<NativePlugin> _plugin;
 
   bool _isReady = false;
+
+  /// Completes once a pending [initialize] finishes; null when none is pending.
+  Future<bool>? _initialization;
 
   /// The last recorded launch details, if any.
   ///
@@ -61,16 +65,21 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// A callback from [initialize] to run when a notification is pressed.
   DidReceiveNotificationResponseCallback? userCallback;
 
+  /// Calls made while initializing share the first call's settings and result.
   @override
   Future<bool> initialize({
     required WindowsInitializationSettings settings,
     DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
-  }) async => using((Arena arena) {
+  }) async {
     if (_isReady) {
       return true;
     }
-    _plugin = _bindings.createPlugin();
-    // The C++ code will crash if there's an invalid GUID, so check it here
+    final Future<bool>? pending = _initialization;
+    if (pending != null) {
+      return pending;
+    }
+    // The C++ code will crash if there's an invalid GUID, so check it before
+    // createPlugin starts the native worker thread.
     if (!settings.guid.isValidGuid) {
       throw ArgumentError.value(
         settings.guid,
@@ -79,55 +88,135 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
             ' format.\nYou can get one by searching GUID generators online',
       );
     }
+    // Windows rejects empty groups and groups over 64 UTF-16 code units.
+    // The group is only used by apps without package identity.
+    if (!_bindings.hasPackageIdentity() &&
+        (settings.groupName.isEmpty ||
+            settings.groupName.length > 64 ||
+            settings.groupName.contains('\u0000'))) {
+      throw ArgumentError.value(
+        settings.groupName,
+        'groupName',
+        'Must be between 1 and 64 UTF-16 code units long and contain no NUL characters',
+      );
+    }
+    final Pointer<NativePlugin> plugin = _bindings.createPlugin();
+    _plugin = plugin;
     instance = this;
     userCallback = onDidReceiveNotificationResponse;
-    final Pointer<Utf8> appName = settings.appName.toNativeUtf8(
-      allocator: arena,
-    );
-    final Pointer<Utf8> aumId = settings.appUserModelId.toNativeUtf8(
-      allocator: arena,
-    );
-    final Pointer<Utf8> guid = settings.guid.toNativeUtf8(allocator: arena);
-    final Pointer<Utf8> iconPath =
-        settings.iconPath?.toNativeUtf8(allocator: arena) ?? nullptr;
-    final NativeNotificationCallback callback =
+    final Completer<bool> completer = Completer<bool>();
+    final NativeCallable<NativeNotificationCallbackFunction> launchCallback =
         NativeCallable<NativeNotificationCallbackFunction>.listener(
           _globalLaunchCallback,
-        ).nativeFunction;
-    final bool result = _bindings.init(
-      _plugin,
-      appName,
-      aumId,
-      guid,
-      iconPath,
-      callback,
-    );
-    _isReady = result;
-    return result;
-  });
+        );
+
+    void finish(bool success) {
+      // A dispose() while pending already released the plugin.
+      if (!identical(_initialization, completer.future)) {
+        completer.complete(false);
+        return;
+      }
+      _initialization = null;
+      if (success) {
+        _isReady = true;
+      } else {
+        _bindings.disposePlugin(plugin);
+        // Native code may still hold it until disposal finishes, so it stays open.
+        launchCallback.keepIsolateAlive = false;
+        final NativeLaunchDetails? details = _details;
+        _details = null;
+        if (details != null) {
+          _bindings.freeLaunchDetails(details);
+        }
+        if (identical(instance, this)) {
+          instance = null;
+        }
+      }
+      completer.complete(success);
+    }
+
+    late final NativeCallable<NativeInitCallbackFunction> onReady;
+    onReady = NativeCallable<NativeInitCallbackFunction>.listener((
+      bool success,
+    ) {
+      onReady.close();
+      finish(success);
+    });
+    _initialization = completer.future;
+    final bool queued;
+    try {
+      queued = using((Arena arena) {
+        final Pointer<Utf8> appName = settings.appName.toNativeUtf8(
+          allocator: arena,
+        );
+        final Pointer<Utf8> aumId = settings.appUserModelId.toNativeUtf8(
+          allocator: arena,
+        );
+        final Pointer<Utf8> guid = settings.guid.toNativeUtf8(allocator: arena);
+        final Pointer<Utf8> iconPath =
+            settings.iconPath?.toNativeUtf8(allocator: arena) ?? nullptr;
+        final Pointer<Utf8> groupName = settings.groupName.toNativeUtf8(
+          allocator: arena,
+        );
+        return _bindings.init(
+          plugin,
+          appName,
+          aumId,
+          guid,
+          iconPath,
+          groupName,
+          launchCallback.nativeFunction,
+          onReady.nativeFunction,
+        );
+      });
+    } catch (_) {
+      onReady.close();
+      finish(false);
+      rethrow;
+    }
+    if (!queued) {
+      onReady.close();
+      launchCallback.close();
+      finish(false);
+    }
+    return completer.future;
+  }
 
   @override
   void dispose() {
+    if (_initialization != null) {
+      // The worker finishes the queued init before releasing the plugin.
+      _initialization = null;
+      _bindings.disposePlugin(_plugin);
+      if (identical(instance, this)) {
+        instance = null;
+      }
+      return;
+    }
     if (!_isReady) {
       return;
     }
     _bindings.disposePlugin(_plugin);
-    instance = null;
+    if (identical(instance, this)) {
+      instance = null;
+    }
     _isReady = false;
   }
 
   void _onDidReceiveNotificationResponse(NativeLaunchDetails details) {
-    if (!_isReady) {
+    // A launch activation can arrive before init reports back.
+    if (!_isReady && _initialization == null) {
       return;
     } else if (_details != null) {
       _bindings.freeLaunchDetails(_details!);
     }
     _details = details;
     final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
     final NotificationResponse response = NotificationResponse(
       notificationResponseType: getResponseType(details.launchType),
-      payload: details.payload.toDartString(),
-      actionId: details.payload.toDartString(),
+      payload: payload,
+      actionId: payload,
       data: data,
     );
     userCallback?.call(response);
@@ -202,16 +291,22 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       return null;
     }
     final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
     return NotificationAppLaunchDetails(
       details.didLaunch,
       notificationResponse: NotificationResponse(
         notificationResponseType: getResponseType(details.launchType),
-        payload: details.payload.toDartString(),
-        actionId: details.payload.toDartString(),
+        payload: payload,
+        actionId: payload,
         data: data,
       ),
     );
   }
+
+  /// Native code sends a null payload when the toast had none. It is
+  /// coalesced to an empty string to stay consistent with other platforms.
+  static String _payloadOf(NativeLaunchDetails details) =>
+      details.payload == nullptr ? '' : details.payload.toDartString();
 
   @override
   Future<void> periodicallyShow({
