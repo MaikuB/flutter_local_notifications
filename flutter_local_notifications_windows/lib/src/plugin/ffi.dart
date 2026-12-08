@@ -55,10 +55,11 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// Completes once a pending [initialize] finishes; null when none is pending.
   Future<bool>? _initialization;
 
-  /// The details of the notification press that launched the app, if any.
+  /// The last recorded launch details, if any.
   ///
-  /// Read with [getNotificationAppLaunchDetails]. Presses while the app is
-  /// running are passed to [userCallback] instead.
+  /// If the app is opened with a notification, this can be read with
+  /// [getNotificationAppLaunchDetails]. If a notification is pressed while the
+  /// app is running, this will be passed to [userCallback].
   NativeLaunchDetails? _details;
 
   /// Completes when the press that launched the app arrives. Null if a
@@ -217,15 +218,22 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     // A launch activation can arrive before init reports back.
     if (!_isReady && _initialization == null) {
       return;
+    } else if (_details != null) {
+      _bindings.freeLaunchDetails(_details!);
     }
+    _details = details;
     final Completer<void>? launch = _launch;
     if (launch != null && !launch.isCompleted) {
-      _details = details;
       launch.complete();
-      return;
     }
-    final NotificationResponse response = _responseOf(details);
-    _bindings.freeLaunchDetails(details);
+    final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
+    final NotificationResponse response = NotificationResponse(
+      notificationResponseType: getResponseType(details.launchType),
+      payload: payload,
+      actionId: payload,
+      data: data,
+    );
     userCallback?.call(response);
   }
 
@@ -305,19 +313,16 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     if (details == null) {
       return null;
     }
+    final Map<String, String> data = details.data.toMap();
+    final String payload = _payloadOf(details);
     return NotificationAppLaunchDetails(
       details.didLaunch,
-      notificationResponse: _responseOf(details),
-    );
-  }
-
-  NotificationResponse _responseOf(NativeLaunchDetails details) {
-    final String payload = _payloadOf(details);
-    return NotificationResponse(
-      notificationResponseType: getResponseType(details.launchType),
-      payload: payload,
-      actionId: payload,
-      data: details.data.toMap(),
+      notificationResponse: NotificationResponse(
+        notificationResponseType: getResponseType(details.launchType),
+        payload: payload,
+        actionId: payload,
+        data: data,
+      ),
     );
   }
 
