@@ -189,21 +189,47 @@ std::optional<int> idFromTag(const winrt::hstring& tag) {
   }
 }
 
+static void readToastContent(NativeNotificationDetails& details, const XmlDocument& content) {
+  try {
+    const auto launch = content.DocumentElement().GetAttribute(L"launch");
+    if (!launch.empty()) details.payload = toNativeString(winrt::to_string(launch));
+    const auto texts = content.GetElementsByTagName(L"text");
+    const auto textAt = [&texts](uint32_t index) -> char* {
+      if (index >= texts.Size()) return nullptr;
+      const auto text = texts.Item(index).InnerText();
+      return text.empty() ? nullptr : toNativeString(winrt::to_string(text));
+    };
+    details.title = textAt(0);
+    details.body = textAt(1);
+  } catch (const winrt::hresult_error&) {
+  }
+}
+
+static int64_t scheduledTimeOf(const ToastNotification&) { return 0; }
+
+static int64_t scheduledTimeOf(const ScheduledToastNotification& notification) {
+  return winrt::clock::to_time_t(notification.DeliveryTime());
+}
+
 // Toast history can hold tags this plugin did not set; those are skipped. The array
 // is published only once complete, so the caller never sees a count without data.
 template <typename Notifications>
-static NativeNotificationDetails* copyIds(const Notifications& notifications, int& count) {
-  std::vector<int> ids;
+static NativeNotificationDetails* copyDetails(const Notifications& notifications, int& count) {
+  std::vector<NativeNotificationDetails> details;
   for (const auto notification : notifications) {
     const auto id = idFromTag(notification.Tag());
-    if (id) {
-      ids.push_back(*id);
-    }
+    if (!id) continue;
+    NativeNotificationDetails item {};
+    item.id = *id;
+    item.scheduledTime = scheduledTimeOf(notification);
+    // Read last: it allocates strings, and an exception after this would leak them.
+    readToastContent(item, notification.Content());
+    details.push_back(item);
   }
-  if (ids.empty()) return nullptr;
-  const auto result = new NativeNotificationDetails[ids.size()];
-  for (size_t index = 0; index < ids.size(); index++) result[index].id = ids[index];
-  count = static_cast<int>(ids.size());
+  if (details.empty()) return nullptr;
+  const auto result = new NativeNotificationDetails[details.size()];
+  std::copy(details.begin(), details.end(), result);
+  count = static_cast<int>(details.size());
   return result;
 }
 
@@ -211,10 +237,9 @@ NativeNotificationDetails* getActiveNotifications(NativePlugin* plugin, int* siz
   NativeNotificationDetails* out = nullptr;
   int count = 0;
   plugin->worker.invoke([plugin, &out, &count] {
-    // TODO: Get more details here
     if (!plugin->isReady) return;
     const auto history = ToastNotificationManager::History();
-    out = copyIds(
+    out = copyDetails(
       plugin->hasIdentity ? history.GetHistory() : history.GetHistory(plugin->aumid), count
     );
   });
@@ -226,15 +251,22 @@ NativeNotificationDetails* getPendingNotifications(NativePlugin* plugin, int* si
   NativeNotificationDetails* out = nullptr;
   int count = 0;
   plugin->worker.invoke([plugin, &out, &count] {
-    // TODO: Get more details here
     if (!plugin->isReady) return;
-    out = copyIds(plugin->notifier.value().GetScheduledToastNotifications(), count);
+    out = copyDetails(plugin->notifier.value().GetScheduledToastNotifications(), count);
   });
   *size = count;
   return out;
 }
 
-void freeDetailsArray(NativeNotificationDetails* ptr) { delete[] ptr; }
+void freeDetailsArray(NativeNotificationDetails* ptr, int size) {
+  if (ptr == nullptr) return;
+  for (int index = 0; index < size; index++) {
+    delete[] ptr[index].title;
+    delete[] ptr[index].body;
+    delete[] ptr[index].payload;
+  }
+  delete[] ptr;
+}
 
 void freeLaunchDetails(NativeLaunchDetails details) {
   if (details.payload != nullptr) delete[] details.payload;

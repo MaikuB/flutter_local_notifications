@@ -17,6 +17,23 @@ const WindowsInitializationSettings badSettings = WindowsInitializationSettings(
   guid: '123',
 );
 
+// A notification can take a moment to appear in getActiveNotifications after show returns.
+Future<ActiveNotification> activeWithId(
+  FlutterLocalNotificationsWindows plugin,
+  int id,
+) async {
+  for (int attempt = 0; attempt < 20; attempt++) {
+    for (final ActiveNotification active
+        in await plugin.getActiveNotifications()) {
+      if (active.id == id) {
+        return active;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  throw StateError('Notification $id was never listed');
+}
+
 void main() => group('Plugin', () {
   setUpAll(initializeTimeZones);
 
@@ -86,6 +103,29 @@ void main() => group('Plugin', () {
       expect(await plugin.initialize(settings: goodSettings), isTrue);
       plugin.dispose();
     }
+  });
+
+  test('reports active notification contents', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(settings: goodSettings);
+    await plugin.show(
+      id: 700,
+      title: 'Title',
+      body: 'Body',
+      payload: 'payload',
+    );
+    final ActiveNotification active = await activeWithId(plugin, 700);
+    expect(active.title, 'Title');
+    expect(active.body, 'Body');
+    expect(active.payload, 'payload');
+    await plugin.show(id: 701);
+    final ActiveNotification empty = await activeWithId(plugin, 701);
+    expect(empty.title, isNull);
+    expect(empty.body, isNull);
+    expect(empty.payload, isNull);
+    await plugin.cancelAll();
+    plugin.dispose();
   });
 
   test('rejects GUIDs with non-hex digits', () async {
