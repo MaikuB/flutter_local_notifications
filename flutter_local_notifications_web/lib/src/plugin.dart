@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -11,6 +12,28 @@ import 'details.dart';
 import 'handler.dart';
 import 'permission.dart';
 import 'utils.dart';
+
+/// Catches a stuck worker. Activation is normally sub-second; keep slack for
+/// slow devices, since a timeout makes initialize() return false.
+const Duration _serviceWorkerActivationTimeout = Duration(seconds: 4);
+
+Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) async {
+  final Stopwatch elapsed = Stopwatch()..start();
+  while (true) {
+    final ServiceWorker? worker =
+        registration.installing ?? registration.waiting ?? registration.active;
+    if (worker?.state == 'activated') {
+      return;
+    }
+    if (elapsed.elapsed > _serviceWorkerActivationTimeout) {
+      throw TimeoutException(
+        'Service worker not activated',
+        _serviceWorkerActivationTimeout,
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
 
 /// Called when a notification has been clicked.
 ///
@@ -131,9 +154,10 @@ class WebFlutterLocalNotificationsPlugin
       // See: https://github.com/flutter/flutter/issues/145828
       final ServiceWorkerContainer serviceWorker =
           window.navigator.serviceWorker;
-      _registration = await serviceWorker.getRegistration().toDart;
+      // `v` busts the cached worker script; bump it to the pubspec version on
+      // every worker change.
       const String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js';
+          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.0';
 
       _registration = await serviceWorker.register(jsPath.toJS).toDart;
 
@@ -141,8 +165,9 @@ class WebFlutterLocalNotificationsPlugin
         throw StateError('Failed to register service worker');
       }
 
-      // Subscribe to messages from the service worker
       serviceWorker.onmessage = _handleNotificationClick.toJS;
+
+      await _waitUntilActivated(_registration!);
 
       return true;
     } catch (e) {
