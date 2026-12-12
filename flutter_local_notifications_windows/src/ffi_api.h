@@ -82,6 +82,9 @@ typedef enum NativeUpdateResult {
 /// https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview.
 FFI_PLUGIN_EXPORT bool hasPackageIdentity();
 
+/// Whether pressing a notification launched this process, so its activation is on the way.
+FFI_PLUGIN_EXPORT bool wasLaunchedByNotification();
+
 FFI_PLUGIN_EXPORT bool isValidXml(char* xml);
 
 /// Allocates a new plugin that must be released with [disposePlugin].

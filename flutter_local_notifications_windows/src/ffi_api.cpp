@@ -20,6 +20,10 @@ bool hasPackageIdentity() {
   return error != APPMODEL_ERROR_NO_PACKAGE;
 }
 
+bool wasLaunchedByNotification() {
+  return wcsstr(GetCommandLineW(), kNotificationActivatedArgument) != nullptr;
+}
+
 static ToastNotifier createToastNotifier(const NativePlugin* plugin) {
   return plugin->hasIdentity ? ToastNotificationManager::CreateToastNotifier()
                              : ToastNotificationManager::CreateToastNotifier(plugin->aumid);
