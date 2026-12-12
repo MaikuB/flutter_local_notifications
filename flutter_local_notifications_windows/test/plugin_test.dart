@@ -28,10 +28,115 @@ void main() => group('Plugin', () {
     plugin.dispose();
   });
 
+  test('concurrent initialize calls share one result', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    final Future<bool> first = plugin.initialize(settings: goodSettings);
+    final Future<bool> second = plugin.initialize(settings: goodSettings);
+    expect(await Future.wait(<Future<bool>>[first, second]), <bool>[
+      true,
+      true,
+    ]);
+    plugin.dispose();
+  });
+
+  test('dispose while initializing reports failure', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    final Future<bool> result = plugin.initialize(settings: goodSettings);
+    plugin.dispose();
+    expect(await result, isFalse);
+    expect(plugin.cancelAll(), throwsStateError);
+    expect(await plugin.initialize(settings: goodSettings), isTrue);
+    plugin.dispose();
+  });
+
   test('catches bad GUIDs', () async {
     final FlutterLocalNotificationsWindows plugin =
         FlutterLocalNotificationsWindows();
-    expect(plugin.initialize(settings: badSettings), throwsArgumentError);
+    await expectLater(
+      plugin.initialize(settings: badSettings),
+      throwsArgumentError,
+    );
+    expect(await plugin.initialize(settings: goodSettings), isTrue);
+    plugin.dispose();
+  });
+
+  test('catches bad group names', () async {
+    for (final String groupName in <String>[
+      '',
+      'a' * 65,
+      '\u0000',
+      'group\u0000suffix',
+      '\u{1F600}' * 33,
+    ]) {
+      final FlutterLocalNotificationsWindows plugin =
+          FlutterLocalNotificationsWindows();
+      await expectLater(
+        plugin.initialize(
+          settings: WindowsInitializationSettings(
+            appName: 'test',
+            appUserModelId: 'com.test.test',
+            guid: 'a8c22b55-049e-422f-b30f-863694de08c8',
+            groupName: groupName,
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(await plugin.initialize(settings: goodSettings), isTrue);
+      plugin.dispose();
+    }
+  });
+
+  test('lists active notifications without a group', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(settings: goodSettings);
+    await plugin.cancelAll();
+    await plugin.show(id: 600, title: 'title');
+    final List<ActiveNotification> active = await plugin
+        .getActiveNotifications();
+    expect(active.map((ActiveNotification n) => n.id), contains(600));
+    await plugin.cancelAll();
+    plugin.dispose();
+  });
+
+  test('cancels a shown notification with a group', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await plugin.initialize(
+      settings: const WindowsInitializationSettings(
+        appName: 'test',
+        appUserModelId: 'com.test.test',
+        guid: 'a8c22b55-049e-422f-b30f-863694de08c8',
+        groupName: 'test',
+      ),
+    );
+    await plugin.cancelAll();
+    await plugin.show(id: 601, title: 'title');
+    final List<ActiveNotification> shown = await plugin
+        .getActiveNotifications();
+    expect(shown.map((ActiveNotification n) => n.id), contains(601));
+    await plugin.cancel(id: 601);
+    final List<ActiveNotification> active = await plugin
+        .getActiveNotifications();
+    expect(active.map((ActiveNotification n) => n.id), isNot(contains(601)));
+    plugin.dispose();
+  });
+
+  test('rejects GUIDs with non-hex digits', () async {
+    final FlutterLocalNotificationsWindows plugin =
+        FlutterLocalNotificationsWindows();
+    await expectLater(
+      plugin.initialize(
+        settings: const WindowsInitializationSettings(
+          appName: 'test',
+          appUserModelId: 'com.test.test',
+          guid: 'zzzzzzzz-049e-422f-b30f-863694de08c8',
+        ),
+      ),
+      throwsArgumentError,
+    );
     plugin.dispose();
   });
 

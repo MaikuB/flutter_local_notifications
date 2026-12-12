@@ -77,15 +77,29 @@ class NotificationsPluginBindings {
       .asFunction<void Function(ffi.Pointer<NativePlugin>)>();
 
   /// Initializes the plugin and registers the callback to be run when a notification is pressed.
+  ///
+  /// Returns immediately; [onReady] reports the result once initialization finishes. Returns false,
+  /// and never calls [onReady], if the work could not be queued.
   bool init(
     ffi.Pointer<NativePlugin> plugin,
     ffi.Pointer<pkg_ffi.Utf8> appName,
     ffi.Pointer<pkg_ffi.Utf8> aumId,
     ffi.Pointer<pkg_ffi.Utf8> guid,
     ffi.Pointer<pkg_ffi.Utf8> iconPath,
+    ffi.Pointer<pkg_ffi.Utf8> groupName,
     NativeNotificationCallback callback,
+    NativeInitCallback onReady,
   ) {
-    return _init(plugin, appName, aumId, guid, iconPath, callback);
+    return _init(
+      plugin,
+      appName,
+      aumId,
+      guid,
+      iconPath,
+      groupName,
+      callback,
+      onReady,
+    );
   }
 
   late final _initPtr =
@@ -97,7 +111,9 @@ class NotificationsPluginBindings {
             ffi.Pointer<pkg_ffi.Utf8>,
             ffi.Pointer<pkg_ffi.Utf8>,
             ffi.Pointer<pkg_ffi.Utf8>,
+            ffi.Pointer<pkg_ffi.Utf8>,
             NativeNotificationCallback,
+            NativeInitCallback,
           )
         >
       >('init');
@@ -109,7 +125,9 @@ class NotificationsPluginBindings {
           ffi.Pointer<pkg_ffi.Utf8>,
           ffi.Pointer<pkg_ffi.Utf8>,
           ffi.Pointer<pkg_ffi.Utf8>,
+          ffi.Pointer<pkg_ffi.Utf8>,
           NativeNotificationCallback,
+          NativeInitCallback,
         )
       >();
 
@@ -145,7 +163,7 @@ class NotificationsPluginBindings {
         )
       >();
 
-  /// Schedules the notification to be shown at the given time (as a [time_t]).
+  /// Schedules the notification at the given signed 64-bit Unix timestamp in seconds.
   bool scheduleNotification(
     ffi.Pointer<NativePlugin> plugin,
     int id,
@@ -162,7 +180,7 @@ class NotificationsPluginBindings {
             ffi.Pointer<NativePlugin>,
             ffi.Int,
             ffi.Pointer<pkg_ffi.Utf8>,
-            ffi.Int,
+            ffi.Int64,
           )
         >
       >('scheduleNotification');
@@ -219,8 +237,6 @@ class NotificationsPluginBindings {
       .asFunction<void Function(ffi.Pointer<NativePlugin>)>();
 
   /// Cancels a notification with the given ID.
-  ///
-  /// Only applications with "package identity" (ie, installed with an MSIX installer), can use this.
   void cancelNotification(ffi.Pointer<NativePlugin> plugin, int id) {
     return _cancelNotification(plugin, id);
   }
@@ -235,9 +251,6 @@ class NotificationsPluginBindings {
       .asFunction<void Function(ffi.Pointer<NativePlugin>, int)>();
 
   /// Gets all notifications that have already been shown but are still in the Action center.
-  ///
-  /// Only applications with "package identity" (ie, installed with an MSIX installer), can use this.
-  /// When your app does not have identity, such as in debug mode, this will return an empty array.
   ffi.Pointer<NativeNotificationDetails> getActiveNotifications(
     ffi.Pointer<NativePlugin> plugin,
     ffi.Pointer<ffi.Int> size,
@@ -382,6 +395,12 @@ typedef DartNativeNotificationCallbackFunction =
 /// This may be called at app launch or even while the app is running.
 typedef NativeNotificationCallback =
     ffi.Pointer<ffi.NativeFunction<NativeNotificationCallbackFunction>>;
+typedef NativeInitCallbackFunction = ffi.Void Function(ffi.Bool success);
+typedef DartNativeInitCallbackFunction = void Function(bool success);
+
+/// A callback that is run once, with whether [init] succeeded.
+typedef NativeInitCallback =
+    ffi.Pointer<ffi.NativeFunction<NativeInitCallbackFunction>>;
 
 /// See: https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.notificationupdateresult
 enum NativeUpdateResult {
