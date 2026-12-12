@@ -969,14 +969,14 @@ static FlutterError *getFlutterError(NSError *error) {
   return nil;
 }
 
-- (NSDictionary *)buildUserDict:(NSNumber *)id
-                          title:(NSString *)title
-                   presentAlert:(bool)presentAlert
-                   presentSound:(bool)presentSound
-                   presentBadge:(bool)presentBadge
-                  presentBanner:(bool)presentBanner
-                    presentList:(bool)presentList
-                        payload:(NSString *)payload {
+- (NSMutableDictionary *)buildUserDict:(NSNumber *)id
+                                 title:(NSString *)title
+                          presentAlert:(bool)presentAlert
+                          presentSound:(bool)presentSound
+                          presentBadge:(bool)presentBadge
+                         presentBanner:(bool)presentBanner
+                           presentList:(bool)presentList
+                               payload:(NSString *)payload {
   NSMutableDictionary *userDict = [[NSMutableDictionary alloc] init];
   userDict[NOTIFICATION_ID] = id;
   if (title) {
@@ -1069,9 +1069,13 @@ static FlutterError *getFlutterError(NSError *error) {
       presentationOptions |= UNNotificationPresentationOptionList;
     }
   } else {
+// Only compiled when the deployment target can run a version before iOS 14,
+// where banner and list don't exist.
+#if __IPHONE_OS_VERSION_MIN_REQUIRED < 140000
     if (presentAlert) {
       presentationOptions |= UNNotificationPresentationOptionAlert;
     }
+#endif
   }
   if (presentSound) {
     presentationOptions |= UNNotificationPresentationOptionSound;
