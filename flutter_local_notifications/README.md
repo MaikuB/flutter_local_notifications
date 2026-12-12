@@ -171,7 +171,7 @@ The `onDidReceiveNotificationResponse` callback runs on the main isolate of the 
 ### Windows limitations
 
 - Windows does not support repeating notifications, so [`periodicallyShow`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/periodicallyShow.html) and [`periodicallyShowWithDuration`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/periodicallyShowWithDuration.html) will throw `UnsupportedError`s.
-- Windows only allows apps with package identity to retrieve previously shown notifications. This means that on an app that was not packaged as an [MSIX](https://learn.microsoft.com/en-us/windows/msix/overview) installer, [`cancel`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/cancel.html) does nothing and [`getActiveNotifications`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/getActiveNotifications.html) will return an empty list. To package your app as an MSIX, see [`package:msix`](https://pub.dev/packages/msix) and the `msix` section in [the example's `pubspec.yaml`](https://github.com/MaikuB/flutter_local_notifications/blob/master/flutter_local_notifications/example/pubspec.yaml).
+- Windows needs package identity or a group to remove a shown notification. On an app that was not packaged as an [MSIX](https://learn.microsoft.com/en-us/windows/msix/overview) installer, [`cancel`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/cancel.html) only removes shown notifications when `groupName` is set in `WindowsInitializationSettings`. If your app already shows notifications without `groupName`, setting it in an update affects the ones still in the notification center from before the update: showing a notification with the same ID adds a second one instead of replacing it, and `cancel` can't remove them. Call [`cancelAll`](https://pub.dev/documentation/flutter_local_notifications/latest/flutter_local_notifications/FlutterLocalNotificationsPlugin/cancelAll.html) once after the update to clear them, which also removes every other notification from your app. To package your app as an MSIX, see [`package:msix`](https://pub.dev/packages/msix) and the `msix` section in [the example's `pubspec.yaml`](https://github.com/MaikuB/flutter_local_notifications/blob/master/flutter_local_notifications/example/pubspec.yaml).
 
 ### Web limitations
 
@@ -1008,8 +1008,6 @@ final List<PendingNotificationRequest> pendingNotificationRequests =
 
 ### Retrieving active notifications
 
-**Note** On Windows, your app must be packaged as an MSIX to do this. See the limitations section.
-
 ```dart
 final List<ActiveNotification> activeNotifications =
     await flutterLocalNotificationsPlugin.getActiveNotifications();
@@ -1122,7 +1120,7 @@ This is a "translation" of the sample available at https://developer.android.com
 
 ### Cancelling/deleting a notification
 
-**Note** On Windows, your app must be packaged as an MSIX to do this. See the limitations section.
+**Note** On Windows, an app not packaged as an MSIX must set `groupName` in `WindowsInitializationSettings` to do this. See the limitations section.
 
 ```dart
 // cancel the notification with id value of zero
