@@ -132,6 +132,7 @@ public class NotificationDetails implements Serializable {
   private static final String USES_CHRONOMETER = "usesChronometer";
   private static final String CHRONOMETER_COUNT_DOWN = "chronometerCountDown";
   private static final String ADDITIONAL_FLAGS = "additionalFlags";
+  private static final String LAUNCH_INTENT_FLAGS = "launchIntentFlags";
 
   private static final String SCHEDULED_DATE_TIME = "scheduledDateTime";
   private static final String TIME_ZONE_NAME = "timeZoneName";
@@ -203,6 +204,7 @@ public class NotificationDetails implements Serializable {
   public Long timeoutAfter;
   public String category;
   public int[] additionalFlags;
+  public int[] launchIntentFlags;
   public Boolean showWhen;
   public Boolean usesChronometer;
   public Boolean chronometerCountDown;
@@ -319,6 +321,8 @@ public class NotificationDetails implements Serializable {
       notificationDetails.dismissIsolate = (Integer) platformChannelSpecifics.get(DISMISS_ISOLATE);
       notificationDetails.shortcutId = (String) platformChannelSpecifics.get(SHORTCUT_ID);
       notificationDetails.additionalFlags = (int[]) platformChannelSpecifics.get(ADDITIONAL_FLAGS);
+      notificationDetails.launchIntentFlags =
+          (int[]) platformChannelSpecifics.get(LAUNCH_INTENT_FLAGS);
       notificationDetails.subText = (String) platformChannelSpecifics.get(SUB_TEXT);
       notificationDetails.tag = (String) platformChannelSpecifics.get(TAG);
       notificationDetails.colorized = (Boolean) platformChannelSpecifics.get(COLORIZED);
