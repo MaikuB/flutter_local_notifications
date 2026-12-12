@@ -163,13 +163,12 @@ void UpdateRegistry(
   ss.clear();
   ss.str(std::string());
   ss << R"(Software\Classes\CLSID\)" << clsid << R"(\LocalServer32)";
-  RegistryKey localServerKey;
-  winrt::check_win32(RegCreateKeyExA(
-    HKEY_CURRENT_USER, ss.str().c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, localServerKey.put(),
-    nullptr
-  ));
-
-  {
+  try {
+    RegistryKey localServerKey;
+    winrt::check_win32(RegCreateKeyExA(
+      HKEY_CURRENT_USER, ss.str().c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, localServerKey.put(),
+      nullptr
+    ));
     wchar_t exePath[MAX_PATH] {};
     const DWORD length = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
     winrt::check_bool(length > 0 && length < MAX_PATH);
@@ -179,6 +178,8 @@ void UpdateRegistry(
       localServerKey.get(), nullptr, 0, REG_SZ, reinterpret_cast<const BYTE*>(command.c_str()),
       static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))
     ));
+  } catch (...) {
+    // Only launching a closed app from a notification is lost
   }
 }
 

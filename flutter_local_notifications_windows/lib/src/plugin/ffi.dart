@@ -69,6 +69,14 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// Whether an instance in this process already waited for the launch press.
   static bool _launchClaimed = false;
 
+  void _releaseLaunch() {
+    if (_launch == null) {
+      return;
+    }
+    _launch = null;
+    _launchClaimed = false;
+  }
+
   /// A callback from [initialize] to run when a notification is pressed.
   DidReceiveNotificationResponseCallback? userCallback;
 
@@ -131,6 +139,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       if (success) {
         _isReady = true;
       } else {
+        _releaseLaunch();
         _bindings.disposePlugin(plugin);
         // Native code may still hold it until disposal finishes, so it stays open.
         launchCallback.keepIsolateAlive = false;
@@ -198,6 +207,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     if (_initialization != null) {
       // The worker finishes the queued init before releasing the plugin.
       _initialization = null;
+      _releaseLaunch();
       _bindings.disposePlugin(_plugin);
       if (identical(instance, this)) {
         instance = null;
