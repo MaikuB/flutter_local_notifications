@@ -142,8 +142,8 @@ NativeUpdateResult updateNotification(NativePlugin* plugin, int id, NativeString
     const auto tag = winrt::to_hstring(id);
     const auto data = dataFromMap(bindings);
     const auto notifier = createToastNotifier(plugin);
-    const auto updated =
-      plugin->group.empty() ? notifier.Update(data, tag) : notifier.Update(data, tag, plugin->group);
+    const auto updated = plugin->group.empty() ? notifier.Update(data, tag)
+                                               : notifier.Update(data, tag, plugin->group);
     result = static_cast<NativeUpdateResult>(updated);
   });
   return result;
