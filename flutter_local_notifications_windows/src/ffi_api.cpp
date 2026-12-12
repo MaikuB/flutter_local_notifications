@@ -223,9 +223,13 @@ static NativeNotificationDetails* copyDetails(const Notifications& notifications
     if (!id) continue;
     NativeNotificationDetails item {};
     item.id = *id;
-    item.scheduledTime = scheduledTimeOf(notification);
-    // Read last: it allocates strings, and an exception after this would leak them.
-    readToastContent(item, notification.Content());
+    try {
+      item.scheduledTime = scheduledTimeOf(notification);
+      // Read last: it allocates strings, and an exception after this would leak them.
+      readToastContent(item, notification.Content());
+    } catch (const winrt::hresult_error&) {
+      continue;
+    }
     details.push_back(item);
   }
   if (details.empty()) return nullptr;
