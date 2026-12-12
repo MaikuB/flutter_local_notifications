@@ -282,6 +282,7 @@ public class FlutterLocalNotificationsPlugin
     }
     Intent intent = getLaunchIntent(context);
     intent.setAction(SELECT_NOTIFICATION);
+    addLaunchIntentFlags(intent, notificationDetails.launchIntentFlags);
     intent.putExtra(NOTIFICATION_ID, notificationDetails.id);
     intent.putExtra(PAYLOAD, notificationDetails.payload);
     int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -352,6 +353,7 @@ public class FlutterLocalNotificationsPlugin
         if (action.showsUserInterface != null && action.showsUserInterface) {
           actionIntent = getLaunchIntent(context);
           actionIntent.setAction(SELECT_FOREGROUND_NOTIFICATION_ACTION);
+          addLaunchIntentFlags(actionIntent, notificationDetails.launchIntentFlags);
         } else {
           actionIntent = new Intent(context, ActionBroadcastReceiver.class);
           actionIntent.setAction(ActionBroadcastReceiver.ACTION_TAPPED);
@@ -1085,6 +1087,16 @@ public class FlutterLocalNotificationsPlugin
     String packageName = context.getPackageName();
     PackageManager packageManager = context.getPackageManager();
     return packageManager.getLaunchIntentForPackage(packageName);
+  }
+
+  @VisibleForTesting
+  static void addLaunchIntentFlags(Intent intent, @Nullable int[] launchIntentFlags) {
+    if (launchIntentFlags == null) {
+      return;
+    }
+    for (int flag : launchIntentFlags) {
+      intent.addFlags(flag);
+    }
   }
 
   private static void setStyle(
