@@ -185,6 +185,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -210,6 +212,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -298,6 +302,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install unzip
+        run: choco install unzip -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
