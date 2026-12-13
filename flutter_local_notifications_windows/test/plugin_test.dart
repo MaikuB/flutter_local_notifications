@@ -134,9 +134,7 @@ void main() => group('Plugin', () {
     await plugin.initialize(settings: goodSettings);
     await plugin.cancelAll();
     await plugin.show(id: 600, title: 'title');
-    final List<ActiveNotification> active = await plugin
-        .getActiveNotifications();
-    expect(active.map((ActiveNotification n) => n.id), contains(600));
+    await activeWithId(plugin, 600);
     await plugin.cancelAll();
     plugin.dispose();
   });
@@ -154,9 +152,7 @@ void main() => group('Plugin', () {
     );
     await plugin.cancelAll();
     await plugin.show(id: 601, title: 'title');
-    final List<ActiveNotification> shown = await plugin
-        .getActiveNotifications();
-    expect(shown.map((ActiveNotification n) => n.id), contains(601));
+    await activeWithId(plugin, 601);
     await plugin.cancel(id: 601);
     final List<ActiveNotification> active = await plugin
         .getActiveNotifications();
