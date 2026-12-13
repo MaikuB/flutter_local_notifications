@@ -90,7 +90,7 @@ class ActiveNotification {
 
   /// The notification's payload.
   ///
-  /// Returned only on iOS and macOS.
+  /// Returned only on Android, iOS and macOS.
   final String? payload;
 
   /// The notification's tag.
