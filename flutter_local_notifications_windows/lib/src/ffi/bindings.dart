@@ -41,6 +41,18 @@ class NotificationsPluginBindings {
   late final _hasPackageIdentity = _hasPackageIdentityPtr
       .asFunction<bool Function()>();
 
+  /// Whether pressing a notification launched this process, so its activation is on the way.
+  bool wasLaunchedByNotification() {
+    return _wasLaunchedByNotification();
+  }
+
+  late final _wasLaunchedByNotificationPtr =
+      _lookup<ffi.NativeFunction<ffi.Bool Function()>>(
+        'wasLaunchedByNotification',
+      );
+  late final _wasLaunchedByNotification = _wasLaunchedByNotificationPtr
+      .asFunction<bool Function()>();
+
   bool isValidXml(ffi.Pointer<pkg_ffi.Utf8> xml) {
     return _isValidXml(xml);
   }

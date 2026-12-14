@@ -13,6 +13,9 @@ using std::optional;
 using std::string;
 using namespace winrt::Windows::UI::Notifications;
 
+/// Passed to the app when pressing a notification launches it, the same as the Windows App SDK.
+constexpr wchar_t kNotificationActivatedArgument[] = L"----AppNotificationActivated:";
+
 /// The C++ container object for WinRT handles.
 ///
 /// Note that this must be a struct as it was forward-declared as a struct in
