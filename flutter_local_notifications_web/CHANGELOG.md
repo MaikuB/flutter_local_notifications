@@ -1,3 +1,7 @@
+## [2.0.1]
+
+* Fixed issue [#2879](https://github.com/MaikuB/flutter_local_notifications/issues/2879) where service worker messages unrelated to plugin caused a crash. Thanks to the PR from [Влад Миннибаев](https://github.com/CreVL)
+
 ## [2.0.0]
 
 * **Breaking change** bumped minimum Flutter SDK requirement to 3.44.0 and Dart SDK requirement to 3.12.0
