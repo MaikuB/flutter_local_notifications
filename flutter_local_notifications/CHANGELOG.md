@@ -1,3 +1,15 @@
+## [23.1.0]
+
+* Fixed issue [#2890](https://github.com/MaikuB/flutter_local_notifications/issues/2890) to update Objective-C setup instructions to support Swift Package Manager (SPM). Thanks to the PR from [youchiyu](https://github.com/youchiyu)
+* [Web] fixed issue [#2879](https://github.com/MaikuB/flutter_local_notifications/issues/2879) where service worker messages unrelated to plugin caused a crash. Thanks to the PR from [Влад Миннибаев](https://github.com/CreVL)
+* [Windows] Enabled feature parity for Windows apps without package identity. Requires passing a `groupName` to `WindowsInitializationSettings`. Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+* [Windows] `getActiveNotifications` skips notifications whose tag isn't an integer (written by something other than this plugin) instead of crashing. Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+* [Windows] runs every WinRT call on a dedicated worker thread to avoid performance issues where apps coould end freezing. Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* [Windows] fixed code around freeing callback map strings.  Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* [Windows] updated plugin to handle notifications activating apps when there is no payload. Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* Updated plugin to correctly check that a valid GUID is specified to the `guid` parameter of the `WindowsInitializationSettings` class
+* [Windows] fixed issue [#2866](https://github.com/MaikuB/flutter_local_notifications/issues/2666) where a crash could occur through desktop thread merging.  Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+
 ## [23.0.4]
 
 * [iOS][macOS] fixed regression issue [#2886](https://github.com/MaikuB/flutter_local_notifications/issues/2886) introduced by 23.0.3 to do with non-Gregorian calendars. Thanks to the PR [weimi89](https://github.com/weimi89)

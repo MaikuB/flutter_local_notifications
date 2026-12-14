@@ -1,3 +1,13 @@
+## [4.1.0]
+
+* Enabled feature parity for Windows apps without package identity. Requires passing a `groupName` to `WindowsInitializationSettings`. Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+* `getActiveNotifications` skips notifications whose tag isn't an integer (written by something other than this plugin) instead of crashing. Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+* Runs every WinRT call on a dedicated worker thread to avoid performance issues where apps coould end freezing. Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* Fixed code around freeing callback map strings.  Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* Updated plugin to handle notifications activating apps when there is no payload. Thanks to the PR from [palmoni5](https://github.com/palmoni5)
+* Updated plugin to correctly check that a valid GUID is specified to the `guid` parameter of the `WindowsInitializationSettings` class
+* Fixed issue [#2866](https://github.com/MaikuB/flutter_local_notifications/issues/2666) where a crash could occur through desktop thread merging.  Thanks to the PR from [Joel Jothiprakasam](https://github.com/jjoelj)
+
 ## [4.0.1]
 
 * Improved performance by deferring the native DLL loading until first use. Thanks to the PR from [palmoni5](https://github.com/palmoni5)
