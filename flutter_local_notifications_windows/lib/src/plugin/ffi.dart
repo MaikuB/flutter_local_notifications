@@ -62,6 +62,21 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
   /// app is running, this will be passed to [userCallback].
   NativeLaunchDetails? _details;
 
+  /// Completes when the press that launched the app arrives. Null if a
+  /// notification press didn't launch the app.
+  Completer<void>? _launch;
+
+  /// Whether an instance in this process already waited for the launch press.
+  static bool _launchClaimed = false;
+
+  void _releaseLaunch() {
+    if (_launch == null) {
+      return;
+    }
+    _launch = null;
+    _launchClaimed = false;
+  }
+
   /// A callback from [initialize] to run when a notification is pressed.
   DidReceiveNotificationResponseCallback? userCallback;
 
@@ -90,12 +105,12 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     }
     // Windows rejects empty groups and groups over 64 UTF-16 code units.
     // The group is only used by apps without package identity.
-    if (!_bindings.hasPackageIdentity() &&
-        (settings.groupName.isEmpty ||
-            settings.groupName.length > 64 ||
-            settings.groupName.contains('\u0000'))) {
+    final String? group = settings.groupName;
+    if (group != null &&
+        !_bindings.hasPackageIdentity() &&
+        (group.isEmpty || group.length > 64 || group.contains('\u0000'))) {
       throw ArgumentError.value(
-        settings.groupName,
+        group,
         'groupName',
         'Must be between 1 and 64 UTF-16 code units long and contain no NUL characters',
       );
@@ -103,6 +118,10 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     final Pointer<NativePlugin> plugin = _bindings.createPlugin();
     _plugin = plugin;
     instance = this;
+    if (!_launchClaimed && _bindings.wasLaunchedByNotification()) {
+      _launchClaimed = true;
+      _launch = Completer<void>();
+    }
     userCallback = onDidReceiveNotificationResponse;
     final Completer<bool> completer = Completer<bool>();
     final NativeCallable<NativeNotificationCallbackFunction> launchCallback =
@@ -120,6 +139,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       if (success) {
         _isReady = true;
       } else {
+        _releaseLaunch();
         _bindings.disposePlugin(plugin);
         // Native code may still hold it until disposal finishes, so it stays open.
         launchCallback.keepIsolateAlive = false;
@@ -155,9 +175,8 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
         final Pointer<Utf8> guid = settings.guid.toNativeUtf8(allocator: arena);
         final Pointer<Utf8> iconPath =
             settings.iconPath?.toNativeUtf8(allocator: arena) ?? nullptr;
-        final Pointer<Utf8> groupName = settings.groupName.toNativeUtf8(
-          allocator: arena,
-        );
+        final Pointer<Utf8> groupName =
+            settings.groupName?.toNativeUtf8(allocator: arena) ?? nullptr;
         return _bindings.init(
           plugin,
           appName,
@@ -187,6 +206,7 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     if (_initialization != null) {
       // The worker finishes the queued init before releasing the plugin.
       _initialization = null;
+      _releaseLaunch();
       _bindings.disposePlugin(_plugin);
       if (identical(instance, this)) {
         instance = null;
@@ -211,6 +231,10 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
       _bindings.freeLaunchDetails(_details!);
     }
     _details = details;
+    final Completer<void>? launch = _launch;
+    if (launch != null && !launch.isCompleted) {
+      launch.complete();
+    }
     final Map<String, String> data = details.data.toMap();
     final String payload = _payloadOf(details);
     final NotificationResponse response = NotificationResponse(
@@ -284,6 +308,14 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     if (!_isReady) {
       throw StateError(
         'Flutter Local Notifications must be initialized before use',
+      );
+    }
+    final Completer<void>? launch = _launch;
+    if (launch != null && !launch.isCompleted) {
+      // Same timeout as the Windows App SDK.
+      await launch.future.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => launch.complete(),
       );
     }
     final NativeLaunchDetails? details = _details;

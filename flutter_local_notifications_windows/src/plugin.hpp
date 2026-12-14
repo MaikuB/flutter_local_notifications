@@ -13,6 +13,9 @@ using std::optional;
 using std::string;
 using namespace winrt::Windows::UI::Notifications;
 
+/// Passed to the app when pressing a notification launches it, the same as the Windows App SDK.
+constexpr wchar_t kNotificationActivatedArgument[] = L"----AppNotificationActivated:";
+
 /// The C++ container object for WinRT handles.
 ///
 /// Note that this must be a struct as it was forward-declared as a struct in
@@ -32,10 +35,8 @@ struct NativePlugin {
   winrt::hstring aumid;
 
   /// The group assigned to notifications when [hasIdentity] is false, needed to remove them by tag.
+  /// Empty when no group was given or [hasIdentity] is true.
   winrt::hstring group;
-
-  /// The API responsible for showing notifications. Null if [isReady] is false.
-  optional<ToastNotifier> notifier;
 
   /// A callback to run when a notification is pressed, when the app is or is not running.
   NativeNotificationCallback callback;
@@ -53,7 +54,6 @@ struct NativePlugin {
   ~NativePlugin() {
     worker.invoke([this] {
       if (registration != 0) CoRevokeClassObject(registration);
-      notifier.reset();
     });
   }
 

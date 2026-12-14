@@ -45,7 +45,22 @@ Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) async {
 /// This function creates a [NotificationResponse] object and calls the user's
 /// callback they provided to [WebFlutterLocalNotificationsPlugin.initialize].
 void _handleNotificationClick(MessageEvent event) {
-  final JSNotificationData data = event.data as JSNotificationData;
+  // Other service workers can send messages on the same container.
+  final JSAny? rawData = event.data;
+  if (rawData == null || !rawData.isA<JSObject>()) {
+    return;
+  }
+  final JSObject object = rawData as JSObject;
+  if (object['id']?.isA<JSString>() != true) {
+    return;
+  }
+  for (final String field in <String>['action', 'payload', 'reply']) {
+    final JSAny? value = object[field];
+    if (value != null && !value.isA<JSString>()) {
+      return;
+    }
+  }
+  final JSNotificationData data = object as JSNotificationData;
   final NotificationResponse response = data.response;
   WebFlutterLocalNotificationsPlugin.instance?._userCallback?.call(response);
 }
@@ -157,7 +172,7 @@ class WebFlutterLocalNotificationsPlugin
       // `v` busts the cached worker script; bump it to the pubspec version on
       // every worker change.
       const String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.0';
+          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.0.1';
 
       _registration = await serviceWorker.register(jsPath.toJS).toDart;
 
