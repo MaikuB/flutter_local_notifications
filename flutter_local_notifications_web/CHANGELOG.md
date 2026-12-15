@@ -1,3 +1,9 @@
+## [2.1.0]
+
+* Clicking on notification now will focus on the the web app's tab. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+* Initialisation now waita until service worker is activated with a 4 second timeout. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+* Added `?v=<plugin_version>` to the service worker URL to avoid browsers service a cached and outdated service worker. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+
 ## [2.0.1]
 
 * Fixed issue [#2879](https://github.com/MaikuB/flutter_local_notifications/issues/2879) where service worker messages unrelated to plugin caused a crash. Thanks to the PR from [Влад Миннибаев](https://github.com/CreVL)

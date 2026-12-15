@@ -1,3 +1,9 @@
+## [23.2.0]
+
+* [Web] clicking on notification now will focus on the the web app's tab. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+* [Web] initialisation now waita until service worker is activated with a 4 second timeout. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+* [Web] added `?v=<plugin_version>` to the service worker URL to avoid browsers service a cached and outdated service worker. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+
 ## [23.1.0]
 
 * Fixed issue [#2890](https://github.com/MaikuB/flutter_local_notifications/issues/2890) to update Objective-C setup instructions to support Swift Package Manager (SPM). Thanks to the PR from [youchiyu](https://github.com/youchiyu)
