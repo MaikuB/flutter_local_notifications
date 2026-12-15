@@ -48,6 +48,24 @@ void main() => group('Bindings', () {
     );
   });
 
+  test('cancel removes only the matching shown notification', () async {
+    await plugin.show(id: 504, title: '{title}', body: '{body}');
+    await plugin.show(id: 505, title: '{title}', body: '{body}');
+    expect(
+      await plugin.updateBindings(id: 504, bindings: bindings),
+      NotificationUpdateResult.success,
+    );
+    await plugin.cancel(id: 504);
+    expect(
+      await plugin.updateBindings(id: 504, bindings: bindings),
+      NotificationUpdateResult.notFound,
+    );
+    expect(
+      await plugin.updateBindings(id: 505, bindings: bindings),
+      NotificationUpdateResult.success,
+    );
+  });
+
   test('fail when notification has been cancelled', () async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await plugin.show(id: 503, title: '{title}', body: '{body}');
