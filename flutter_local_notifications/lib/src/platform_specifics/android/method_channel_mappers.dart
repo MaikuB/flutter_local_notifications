@@ -283,6 +283,7 @@ extension AndroidNotificationDetailsMapper on AndroidNotificationDetails {
           'fullScreenIntent': fullScreenIntent,
           'shortcutId': shortcutId,
           'additionalFlags': additionalFlags,
+          'launchIntentFlags': launchIntentFlags,
           'subText': subText,
           'tag': tag,
           'colorized': colorized,

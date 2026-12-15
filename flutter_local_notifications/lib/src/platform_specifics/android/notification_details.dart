@@ -153,6 +153,7 @@ class AndroidNotificationDetails {
     this.fullScreenIntent = false,
     this.shortcutId,
     this.additionalFlags,
+    this.launchIntentFlags,
     this.subText,
     this.tag,
     this.actions,
@@ -396,6 +397,27 @@ class AndroidNotificationDetails {
   /// For a list of a values, refer to the documented constants prefixed with "FLAG_" (without the quotes) at https://developer.android.com/reference/android/app/Notification.html#constants_1.
   /// For example, use a value of 4 to allow the audio to repeat as documented at https://developer.android.com/reference/android/app/Notification.html#FLAG_INSISTEN
   final Int32List? additionalFlags;
+
+  /// Specifies flags to add to the intent that opens the app when the
+  /// notification is tapped, or when an action with
+  /// [AndroidNotificationAction.showsUserInterface] set to `true` is tapped.
+  ///
+  /// The flags are added to the app's launch intent, which already has
+  /// `FLAG_ACTIVITY_NEW_TASK` set. When this is `null`, the launch intent is
+  /// left unchanged. For a list of values, refer to the constants prefixed
+  /// with "FLAG_ACTIVITY_" (without the quotes) at https://developer.android.com/reference/android/content/Intent#constants_1.
+  ///
+  /// For example, if another activity, such as a camera or a third-party SDK
+  /// screen, is open on top of the Flutter activity when the notification is
+  /// tapped, Android starts a new instance of the Flutter activity by default.
+  /// Passing `FLAG_ACTIVITY_CLEAR_TOP` (`0x04000000`) and
+  /// `FLAG_ACTIVITY_SINGLE_TOP` (`0x20000000`) closes the activities above the
+  /// existing Flutter activity and delivers the tap to it instead:
+  ///
+  /// ```dart
+  /// launchIntentFlags: Int32List.fromList(<int>[0x04000000, 0x20000000]),
+  /// ```
+  final Int32List? launchIntentFlags;
 
   /// Specify a list of actions associated with this notifications.
   ///
