@@ -23,8 +23,14 @@ public class ScheduledNotificationReceiver extends BroadcastReceiver {
   private static final String TAG = "ScheduledNotifReceiver";
 
   @Override
-  @SuppressWarnings("deprecation")
   public void onReceive(final Context context, Intent intent) {
+    Context applicationContext = context.getApplicationContext();
+    ScheduledNotificationTaskQueue.executeBroadcast(
+        goAsync(), () -> deliverNotification(applicationContext, intent));
+  }
+
+  @SuppressWarnings("deprecation")
+  private static void deliverNotification(Context context, Intent intent) {
     String notificationDetailsJson =
         intent.getStringExtra(FlutterLocalNotificationsPlugin.NOTIFICATION_DETAILS);
     if (StringUtils.isNullOrEmpty(notificationDetailsJson)) {

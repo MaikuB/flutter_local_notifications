@@ -100,6 +100,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import io.flutter.FlutterInjector;
 import io.flutter.embedding.engine.loader.FlutterLoader;
@@ -1710,22 +1711,22 @@ public class FlutterLocalNotificationsPlugin
         hasNotificationPolicyAccess(result);
         break;
       case PERIODICALLY_SHOW_METHOD:
-        repeat(call, result);
-        break;
       case PERIODICALLY_SHOW_WITH_DURATION_METHOD:
         repeat(call, result);
         break;
       case CANCEL_METHOD:
-        cancel(call, result);
+        executeNotificationOperation(result, context -> cancel(context, call, result));
         break;
       case CANCEL_ALL_METHOD:
-        cancelAllNotifications(result);
+        executeNotificationOperation(result, context -> cancelAllNotifications(context, result));
         break;
       case CANCEL_ALL_PENDING_NOTIFICATIONS_METHOD:
-        cancelAllPendingNotifications(result);
+        executeNotificationOperation(
+            result, context -> cancelAllPendingNotifications(context, result));
         break;
       case PENDING_NOTIFICATION_REQUESTS_METHOD:
-        pendingNotificationRequests(result);
+        executeNotificationOperation(
+            result, context -> pendingNotificationRequests(context, result));
         break;
       case ARE_NOTIFICATIONS_ENABLED_METHOD:
         areNotificationsEnabled(result);
@@ -1752,10 +1753,11 @@ public class FlutterLocalNotificationsPlugin
         deleteNotificationChannel(call, result);
         break;
       case GET_ACTIVE_NOTIFICATIONS_METHOD:
-        getActiveNotifications(result);
+        executeNotificationOperation(result, context -> getActiveNotifications(context, result));
         break;
       case GET_ACTIVE_NOTIFICATION_MESSAGING_STYLE_METHOD:
-        getActiveNotificationMessagingStyle(call, result);
+        executeNotificationOperation(
+            result, context -> getActiveNotificationMessagingStyle(context, call, result));
         break;
       case GET_NOTIFICATION_CHANNELS_METHOD:
         getNotificationChannels(result);
@@ -1772,9 +1774,22 @@ public class FlutterLocalNotificationsPlugin
     }
   }
 
-  private void pendingNotificationRequests(Result result) {
-    ArrayList<NotificationDetails> scheduledNotifications =
-        loadScheduledNotifications(applicationContext);
+  private void executeNotificationOperation(Result result, Consumer<Context> operation) {
+    Context context = applicationContext;
+    ScheduledNotificationTaskQueue.execute(
+        () -> {
+          try {
+            operation.accept(context);
+          } catch (RuntimeException e) {
+            // Match the error envelope MethodChannel uses for synchronous handler failures.
+            Log.e(TAG, "Failed to handle notification method call", e);
+            result.error("error", e.getMessage(), Log.getStackTraceString(e));
+          }
+        });
+  }
+
+  private static void pendingNotificationRequests(Context context, Result result) {
+    ArrayList<NotificationDetails> scheduledNotifications = loadScheduledNotifications(context);
     List<Map<String, Object>> pendingNotifications = new ArrayList<>();
 
     for (NotificationDetails scheduledNotification : scheduledNotifications) {
@@ -1788,13 +1803,13 @@ public class FlutterLocalNotificationsPlugin
     result.success(pendingNotifications);
   }
 
-  private void getActiveNotifications(Result result) {
+  private static void getActiveNotifications(Context context, Result result) {
     if (VERSION.SDK_INT < VERSION_CODES.M) {
       result.error(UNSUPPORTED_OS_VERSION_ERROR_CODE, GET_ACTIVE_NOTIFICATIONS_ERROR_MESSAGE, null);
       return;
     }
     NotificationManager notificationManager =
-        (NotificationManager) applicationContext.getSystemService(Context.NOTIFICATION_SERVICE);
+        (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
     try {
       StatusBarNotification[] activeNotifications = notificationManager.getActiveNotifications();
       List<Map<String, Object>> activeNotificationsPayload = new ArrayList<>();
@@ -1826,39 +1841,47 @@ public class FlutterLocalNotificationsPlugin
     }
   }
 
-  private void cancel(MethodCall call, Result result) {
+  private static void cancel(Context context, MethodCall call, Result result) {
     Map<String, Object> arguments = call.arguments();
     Integer id = (Integer) arguments.get(CANCEL_ID);
     String tag = (String) arguments.get(CANCEL_TAG);
-    cancelNotification(id, tag);
+    cancelNotification(context, id, tag);
     result.success(null);
   }
 
   private void repeat(MethodCall call, Result result) {
     NotificationDetails notificationDetails = extractNotificationDetails(result, call.arguments());
     if (notificationDetails != null) {
-      try {
-        repeatNotification(applicationContext, notificationDetails, true);
-        result.success(null);
-      } catch (PluginException e) {
-        result.error(e.code, e.getMessage(), null);
-      }
+      executeNotificationOperation(
+          result,
+          context -> {
+            try {
+              repeatNotification(context, notificationDetails, true);
+              result.success(null);
+            } catch (PluginException e) {
+              result.error(e.code, e.getMessage(), null);
+            }
+          });
     }
   }
 
   private void zonedSchedule(MethodCall call, Result result) {
     NotificationDetails notificationDetails = extractNotificationDetails(result, call.arguments());
     if (notificationDetails != null) {
-      if (notificationDetails.matchDateTimeComponents != null) {
-        notificationDetails.scheduledDateTime =
-            getNextFireDateMatchingDateTimeComponents(notificationDetails);
-      }
-      try {
-        zonedScheduleNotification(applicationContext, notificationDetails, true);
-        result.success(null);
-      } catch (PluginException e) {
-        result.error(e.code, e.getMessage(), null);
-      }
+      executeNotificationOperation(
+          result,
+          context -> {
+            if (notificationDetails.matchDateTimeComponents != null) {
+              notificationDetails.scheduledDateTime =
+                  getNextFireDateMatchingDateTimeComponents(notificationDetails);
+            }
+            try {
+              zonedScheduleNotification(context, notificationDetails, true);
+              result.success(null);
+            } catch (PluginException e) {
+              result.error(e.code, e.getMessage(), null);
+            }
+          });
     }
   }
 
@@ -1866,8 +1889,12 @@ public class FlutterLocalNotificationsPlugin
     Map<String, Object> arguments = call.arguments();
     NotificationDetails notificationDetails = extractNotificationDetails(result, arguments);
     if (notificationDetails != null) {
-      showNotification(applicationContext, notificationDetails);
-      result.success(null);
+      executeNotificationOperation(
+          result,
+          context -> {
+            showNotification(context, notificationDetails);
+            result.success(null);
+          });
     }
   }
 
@@ -2010,61 +2037,59 @@ public class FlutterLocalNotificationsPlugin
         && !isValidDrawableResource(applicationContext, icon, result, INVALID_ICON_ERROR_CODE);
   }
 
-  private void cancelNotification(Integer id, String tag) {
-    Intent intent = new Intent(applicationContext, ScheduledNotificationReceiver.class);
-    PendingIntent pendingIntent = getBroadcastPendingIntent(applicationContext, id, intent);
-    AlarmManager alarmManager = getAlarmManager(applicationContext);
+  private static void cancelNotification(Context context, Integer id, String tag) {
+    Intent intent = new Intent(context, ScheduledNotificationReceiver.class);
+    PendingIntent pendingIntent = getBroadcastPendingIntent(context, id, intent);
+    AlarmManager alarmManager = getAlarmManager(context);
     alarmManager.cancel(pendingIntent);
-    NotificationManagerCompat notificationManager = getNotificationManager(applicationContext);
+    NotificationManagerCompat notificationManager = getNotificationManager(context);
     if (tag == null) {
       notificationManager.cancel(id);
     } else {
       notificationManager.cancel(tag, id);
     }
-    removeNotificationFromCache(applicationContext, id);
+    removeNotificationFromCache(context, id);
   }
 
-  private void cancelAllNotifications(Result result) {
-    NotificationManagerCompat notificationManager = getNotificationManager(applicationContext);
+  private static void cancelAllNotifications(Context context, Result result) {
+    NotificationManagerCompat notificationManager = getNotificationManager(context);
     notificationManager.cancelAll();
-    ArrayList<NotificationDetails> scheduledNotifications =
-        loadScheduledNotifications(applicationContext);
+    ArrayList<NotificationDetails> scheduledNotifications = loadScheduledNotifications(context);
     if (scheduledNotifications == null || scheduledNotifications.isEmpty()) {
       result.success(null);
       return;
     }
 
-    Intent intent = new Intent(applicationContext, ScheduledNotificationReceiver.class);
+    Intent intent = new Intent(context, ScheduledNotificationReceiver.class);
     for (NotificationDetails scheduledNotification : scheduledNotifications) {
       PendingIntent pendingIntent =
-          getBroadcastPendingIntent(applicationContext, scheduledNotification.id, intent);
-      AlarmManager alarmManager = getAlarmManager(applicationContext);
+          getBroadcastPendingIntent(context, scheduledNotification.id, intent);
+      AlarmManager alarmManager = getAlarmManager(context);
       alarmManager.cancel(pendingIntent);
     }
 
-    saveScheduledNotifications(applicationContext, new ArrayList<>());
+    saveScheduledNotifications(context, new ArrayList<>());
     result.success(null);
   }
 
-  private void cancelAllPendingNotifications(Result result) {
-    ArrayList<NotificationDetails> scheduledNotifications =
-        loadScheduledNotifications(applicationContext);
+  private static void cancelAllPendingNotifications(Context context, Result result) {
+    ArrayList<NotificationDetails> scheduledNotifications = loadScheduledNotifications(context);
 
     if (scheduledNotifications == null || scheduledNotifications.isEmpty()) {
       result.success(null);
       return;
     }
 
-    AlarmManager alarmManager = getAlarmManager(applicationContext);
-    Intent intent = new Intent(applicationContext, ScheduledNotificationReceiver.class);
+    AlarmManager alarmManager = getAlarmManager(context);
+    Intent intent = new Intent(context, ScheduledNotificationReceiver.class);
 
     for (NotificationDetails scheduledNotification : scheduledNotifications) {
       PendingIntent pendingIntent =
-          getBroadcastPendingIntent(applicationContext, scheduledNotification.id, intent);
+          getBroadcastPendingIntent(context, scheduledNotification.id, intent);
       alarmManager.cancel(pendingIntent);
     }
 
-    saveScheduledNotifications(applicationContext, new ArrayList<>());
+    saveScheduledNotifications(context, new ArrayList<>());
     result.success(null);
   }
 
@@ -2297,7 +2322,8 @@ public class FlutterLocalNotificationsPlugin
     result.success(null);
   }
 
-  private void getActiveNotificationMessagingStyle(MethodCall call, Result result) {
+  private static void getActiveNotificationMessagingStyle(
+      Context context, MethodCall call, Result result) {
     if (VERSION.SDK_INT < VERSION_CODES.M) {
       result.error(
           UNSUPPORTED_OS_VERSION_ERROR_CODE,
@@ -2306,7 +2332,7 @@ public class FlutterLocalNotificationsPlugin
       return;
     }
     NotificationManager notificationManager =
-        (NotificationManager) applicationContext.getSystemService(Context.NOTIFICATION_SERVICE);
+        (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
     try {
       Map<String, Object> arguments = call.arguments();
       int id = (int) arguments.get("id");
@@ -2336,7 +2362,7 @@ public class FlutterLocalNotificationsPlugin
 
       HashMap<String, Object> stylePayload = new HashMap<>();
       stylePayload.put("groupConversation", messagingStyle.isGroupConversation());
-      stylePayload.put("person", describePerson(messagingStyle.getUser()));
+      stylePayload.put("person", describePerson(context, messagingStyle.getUser()));
       stylePayload.put("conversationTitle", messagingStyle.getConversationTitle());
 
       List<Map<String, Object>> messagesPayload = new ArrayList<>();
@@ -2344,7 +2370,7 @@ public class FlutterLocalNotificationsPlugin
         Map<String, Object> msgPayload = new HashMap<>();
         msgPayload.put("text", msg.getText());
         msgPayload.put("timestamp", msg.getTimestamp());
-        msgPayload.put("person", describePerson(msg.getPerson()));
+        msgPayload.put("person", describePerson(context, msg.getPerson()));
         if (msg.getDataUri() != null) {
           msgPayload.put("dataUri", msg.getDataUri().toString());
         }
@@ -2364,7 +2390,7 @@ public class FlutterLocalNotificationsPlugin
     }
   }
 
-  private Map<String, Object> describePerson(Person person) {
+  private static Map<String, Object> describePerson(Context context, Person person) {
     if (person == null) {
       return null;
     }
@@ -2374,11 +2400,11 @@ public class FlutterLocalNotificationsPlugin
     payload.put("uri", person.getUri());
     payload.put("bot", person.isBot());
     payload.put("important", person.isImportant());
-    payload.put("icon", describeIcon(person.getIcon()));
+    payload.put("icon", describeIcon(context, person.getIcon()));
     return payload;
   }
 
-  private Map<String, Object> describeIcon(IconCompat icon) {
+  private static Map<String, Object> describeIcon(Context context, IconCompat icon) {
     if (icon == null) {
       return null;
     }
@@ -2388,7 +2414,6 @@ public class FlutterLocalNotificationsPlugin
       case IconCompat.TYPE_RESOURCE:
         source = IconSource.DrawableResource;
         int resId = icon.getResId();
-        Context context = applicationContext;
         assert (context.getResources().getResourceTypeName(resId).equals(DRAWABLE));
         assert (context
             .getResources()
