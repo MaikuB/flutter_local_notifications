@@ -129,6 +129,7 @@ public class FlutterLocalNotificationsPlugin
         ActivityAware {
 
   static final String PAYLOAD = "payload";
+  static final String PAYLOAD_EXTRA = "com.dexterous.flutterlocalnotifications.payload";
   static final String NOTIFICATION_ID = "notificationId";
   static final String NOTIFICATION_TAG = "notificationTag";
   static final String CANCEL_NOTIFICATION = "cancelNotification";
@@ -440,6 +441,12 @@ public class FlutterLocalNotificationsPlugin
           builder.addAction(actionBuilder.build());
         }
       }
+    }
+
+    if (!TextUtils.isEmpty(notificationDetails.payload)) {
+      Bundle extras = new Bundle();
+      extras.putString(PAYLOAD_EXTRA, notificationDetails.payload);
+      builder.addExtras(extras);
     }
 
     setSmallIcon(context, notificationDetails, builder);
@@ -1814,6 +1821,7 @@ public class FlutterLocalNotificationsPlugin
         activeNotificationPayload.put("body", notification.extras.getCharSequence("android.text"));
         activeNotificationPayload.put(
             "bigText", notification.extras.getCharSequence("android.bigText"));
+        activeNotificationPayload.put("payload", notification.extras.getString(PAYLOAD_EXTRA));
 
         activeNotificationsPayload.add(activeNotificationPayload);
       }

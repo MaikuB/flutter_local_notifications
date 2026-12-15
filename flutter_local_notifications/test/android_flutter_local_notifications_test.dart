@@ -35,7 +35,18 @@ void main() {
             } else if (methodCall.method == 'pendingNotificationRequests') {
               return <Map<String, Object?>>[];
             } else if (methodCall.method == 'getActiveNotifications') {
-              return <Map<String, Object?>>[];
+              return <Map<String, Object?>>[
+                <String, Object?>{
+                  'id': 1,
+                  'channelId': 'channelId',
+                  'groupKey': 'groupKey',
+                  'tag': 'tag',
+                  'title': 'notification title',
+                  'body': 'notification body',
+                  'bigText': 'notification big text',
+                  'payload': 'notification payload',
+                },
+              ];
             } else if (methodCall.method == 'getNotificationAppLaunchDetails') {
               return null;
             } else if (methodCall.method == 'openAppNotificationSettings') {
@@ -3260,10 +3271,21 @@ void main() {
     });
 
     test('getActiveNotifications', () async {
-      await flutterLocalNotificationsPlugin.getActiveNotifications();
+      final List<ActiveNotification> activeNotifications =
+          await flutterLocalNotificationsPlugin.getActiveNotifications();
       expect(log, <Matcher>[
         isMethodCall('getActiveNotifications', arguments: null),
       ]);
+      expect(activeNotifications, hasLength(1));
+      final ActiveNotification activeNotification = activeNotifications.single;
+      expect(activeNotification.id, 1);
+      expect(activeNotification.channelId, 'channelId');
+      expect(activeNotification.groupKey, 'groupKey');
+      expect(activeNotification.tag, 'tag');
+      expect(activeNotification.title, 'notification title');
+      expect(activeNotification.body, 'notification body');
+      expect(activeNotification.bigText, 'notification big text');
+      expect(activeNotification.payload, 'notification payload');
     });
 
     test('getNotificationAppLaunchDetails', () async {
