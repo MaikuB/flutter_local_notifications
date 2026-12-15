@@ -654,6 +654,7 @@ public class FlutterLocalNotificationsPlugin
 
     AlarmManager alarmManager = getAlarmManager(context);
     setupAlarm(
+        context,
         notificationDetails,
         alarmManager,
         notificationDetails.millisecondsSinceEpoch,
@@ -682,7 +683,7 @@ public class FlutterLocalNotificationsPlugin
             .toInstant()
             .toEpochMilli();
 
-    setupAlarm(notificationDetails, alarmManager, epochMilli, pendingIntent);
+    setupAlarm(context, notificationDetails, alarmManager, epochMilli, pendingIntent);
 
     if (updateScheduledNotificationsCache) {
       saveScheduledNotification(context, notificationDetails);
@@ -710,7 +711,7 @@ public class FlutterLocalNotificationsPlugin
     }
 
     setupAllowWhileIdleAlarm(
-        notificationDetails, alarmManager, notificationTriggerTime, pendingIntent);
+        context, notificationDetails, alarmManager, notificationTriggerTime, pendingIntent);
 
     saveScheduledNotification(context, notificationDetails);
   }
@@ -794,7 +795,7 @@ public class FlutterLocalNotificationsPlugin
 
     if (notificationDetails.scheduleMode.useAllowWhileIdle()) {
       setupAllowWhileIdleAlarm(
-          notificationDetails, alarmManager, notificationTriggerTime, pendingIntent);
+          context, notificationDetails, alarmManager, notificationTriggerTime, pendingIntent);
     } else {
       alarmManager.setInexactRepeating(
           AlarmManager.RTC_WAKEUP, notificationTriggerTime, repeatInterval, pendingIntent);
@@ -806,6 +807,7 @@ public class FlutterLocalNotificationsPlugin
   }
 
   private static void setupAlarm(
+      Context context,
       NotificationDetails notificationDetails,
       AlarmManager alarmManager,
       long epochMilli,
@@ -820,14 +822,19 @@ public class FlutterLocalNotificationsPlugin
     }
 
     if (notificationDetails.scheduleMode.useAllowWhileIdle()) {
-      setupAllowWhileIdleAlarm(notificationDetails, alarmManager, epochMilli, pendingIntent);
+      setupAllowWhileIdleAlarm(
+          context, notificationDetails, alarmManager, epochMilli, pendingIntent);
     } else {
       if (notificationDetails.scheduleMode.useExactAlarm()) {
         checkCanScheduleExactAlarms(alarmManager);
         alarmManager.setExact(AlarmManager.RTC_WAKEUP, epochMilli, pendingIntent);
       } else if (notificationDetails.scheduleMode.useAlarmClock()) {
         checkCanScheduleExactAlarms(alarmManager);
-        AlarmManagerCompat.setAlarmClock(alarmManager, epochMilli, pendingIntent, pendingIntent);
+        AlarmManagerCompat.setAlarmClock(
+            alarmManager,
+            epochMilli,
+            getAlarmClockShowIntent(context, notificationDetails.id, pendingIntent),
+            pendingIntent);
       } else {
         alarmManager.set(AlarmManager.RTC_WAKEUP, epochMilli, pendingIntent);
       }
@@ -835,6 +842,7 @@ public class FlutterLocalNotificationsPlugin
   }
 
   private static void setupAllowWhileIdleAlarm(
+      Context context,
       NotificationDetails notificationDetails,
       AlarmManager alarmManager,
       long epochMilli,
@@ -845,11 +853,43 @@ public class FlutterLocalNotificationsPlugin
           alarmManager, AlarmManager.RTC_WAKEUP, epochMilli, pendingIntent);
     } else if (notificationDetails.scheduleMode.useAlarmClock()) {
       checkCanScheduleExactAlarms(alarmManager);
-      AlarmManagerCompat.setAlarmClock(alarmManager, epochMilli, pendingIntent, pendingIntent);
+      AlarmManagerCompat.setAlarmClock(
+          alarmManager,
+          epochMilli,
+          getAlarmClockShowIntent(context, notificationDetails.id, pendingIntent),
+          pendingIntent);
     } else {
       AlarmManagerCompat.setAndAllowWhileIdle(
           alarmManager, AlarmManager.RTC_WAKEUP, epochMilli, pendingIntent);
     }
+  }
+
+  /**
+   * The intent that Android starts when the user taps the next alarm of an alarm clock, such as
+   * the alarm tile in quick settings or the next alarm on the lock screen. It opens the app.
+   *
+   * <p>The alarm's own broadcast must not be used here: starting it posts the notification ahead
+   * of its time and, for a repeating notification, schedules its next occurrence. Only an app
+   * without a launch activity keeps that behaviour, as there is nothing else to open.
+   */
+  private static PendingIntent getAlarmClockShowIntent(
+      Context context, int notificationId, PendingIntent alarmIntent) {
+    Intent intent = getLaunchIntent(context);
+    if (intent == null) {
+      return alarmIntent;
+    }
+    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+    if (VERSION.SDK_INT >= VERSION_CODES.M) {
+      flags |= PendingIntent.FLAG_IMMUTABLE;
+    }
+    if (VERSION.SDK_INT >= VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      ActivityOptions activityOptions = ActivityOptions.makeBasic();
+      activityOptions.setPendingIntentCreatorBackgroundActivityStartMode(
+          ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_DENIED);
+      return PendingIntent.getActivity(
+          context, notificationId, intent, flags, activityOptions.toBundle());
+    }
+    return PendingIntent.getActivity(context, notificationId, intent, flags);
   }
 
   private static void checkCanScheduleExactAlarms(AlarmManager alarmManager) {
