@@ -3,6 +3,7 @@
 * [Web] clicking on notification now will focus on the the web app's tab. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
 * [Web] initialisation now waita until service worker is activated with a 4 second timeout. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
 * [Web] added `?v=<plugin_version>` to the service worker URL to avoid browsers service a cached and outdated service worker. Thanks to the PR from [Karthikeyan Sankaran](https://github.com/coder-with-a-bushido)
+* Plugin now recovers a lost service worker by registering it again prior to showing a notification. Thanks to the PR from [Влад Миннибаев](https://github.com/CreVL)
 
 ## [23.1.0]
 
