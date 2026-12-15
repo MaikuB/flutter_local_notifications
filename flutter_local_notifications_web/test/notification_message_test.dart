@@ -26,8 +26,12 @@ void main() {
     originalHandler = worker['onmessage'];
     originalInstance = WebFlutterLocalNotificationsPlugin.instance;
     responses = <NotificationResponse>[];
+    // initialize() waits for the registered worker to activate.
     worker['register'] = ((JSString scriptURL) => Future<JSObject>.value(
-      JSObject(),
+      <String, Object?>{
+            'active': <String, Object?>{'state': 'activated'},
+          }.jsify()!
+          as JSObject,
     ).toJS).toJS;
     final WebFlutterLocalNotificationsPlugin plugin =
         WebFlutterLocalNotificationsPlugin();
