@@ -17,6 +17,11 @@ import 'utils.dart';
 /// slow devices, since a timeout makes initialize() return false.
 const Duration _serviceWorkerActivationTimeout = Duration(seconds: 4);
 
+// `v` busts the cached worker script; bump it to the pubspec version on
+// every worker change.
+const String _workerScript =
+    './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.1.0';
+
 Future<void> _waitUntilActivated(ServiceWorkerRegistration registration) async {
   final Stopwatch elapsed = Stopwatch()..start();
   while (true) {
@@ -79,6 +84,20 @@ class WebFlutterLocalNotificationsPlugin
 
   DidReceiveNotificationResponseCallback? _userCallback;
   ServiceWorkerRegistration? _registration;
+  Future<void>? _recovery;
+
+  Future<void> _recoverWorker(ServiceWorkerRegistration previous) async {
+    ServiceWorkerRegistration registration = previous;
+    if (previous.installing == null && previous.waiting == null) {
+      registration = await window.navigator.serviceWorker
+          .register(_workerScript.toJS)
+          .toDart;
+    }
+    await _waitUntilActivated(registration);
+    if (_registration == previous) {
+      _registration = registration;
+    }
+  }
 
   /// Whether the browser supports the Notification API.
   ///
@@ -111,10 +130,12 @@ class WebFlutterLocalNotificationsPlugin
         'permissions first',
       );
     } else if (_registration!.active == null) {
-      throw StateError(
-        'FlutterLocalNotifications.show(): There is no active service worker. '
-        'Call initialize() first',
-      );
+      // Site data can be cleared while the tab is open. Share recovery across
+      // concurrent calls and dispatch each notification only once.
+      _recovery ??= _recoverWorker(_registration!).whenComplete(() {
+        _recovery = null;
+      });
+      await _recovery;
     }
 
     // Warn if actions are used (they may not be supported in all browsers)
@@ -169,12 +190,7 @@ class WebFlutterLocalNotificationsPlugin
       // See: https://github.com/flutter/flutter/issues/145828
       final ServiceWorkerContainer serviceWorker =
           window.navigator.serviceWorker;
-      // `v` busts the cached worker script; bump it to the pubspec version on
-      // every worker change.
-      const String jsPath =
-          './assets/packages/flutter_local_notifications_web/web/notifications_service_worker.js?v=2.1.0';
-
-      _registration = await serviceWorker.register(jsPath.toJS).toDart;
+      _registration = await serviceWorker.register(_workerScript.toJS).toDart;
 
       if (_registration == null) {
         throw StateError('Failed to register service worker');
