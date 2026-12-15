@@ -17,6 +17,21 @@ void main() {
   late JSAny? originalHandler;
   late WebFlutterLocalNotificationsPlugin? originalInstance;
   late List<NotificationResponse> responses;
+  late WebFlutterLocalNotificationsPlugin plugin;
+  late JSObject registration;
+  late List<String> shown;
+  late int registrations;
+
+  JSObject activeRegistration() {
+    final JSObject result = JSObject();
+    result['active'] = <String, String>{'state': 'activated'}.jsify();
+    result['showNotification'] =
+        ((JSString title, web.NotificationOptions options) {
+          shown.add(options.tag);
+          return Future<void>.value().toJS;
+        }).toJS;
+    return result;
+  }
 
   setUp(() async {
     hadNotification = globalContext.hasProperty('Notification'.toJS).toDart;
@@ -26,15 +41,15 @@ void main() {
     originalHandler = worker['onmessage'];
     originalInstance = WebFlutterLocalNotificationsPlugin.instance;
     responses = <NotificationResponse>[];
-    // initialize() waits for the registered worker to activate.
-    worker['register'] = ((JSString scriptURL) => Future<JSObject>.value(
-      <String, Object?>{
-            'active': <String, Object?>{'state': 'activated'},
-          }.jsify()!
-          as JSObject,
-    ).toJS).toJS;
-    final WebFlutterLocalNotificationsPlugin plugin =
-        WebFlutterLocalNotificationsPlugin();
+    shown = <String>[];
+    registrations = 0;
+    (globalContext['Notification']! as JSObject)['permission'] = 'granted'.toJS;
+    worker['register'] = ((JSString scriptURL) {
+      registrations++;
+      registration = activeRegistration();
+      return Future<JSObject>.value(registration).toJS;
+    }).toJS;
+    plugin = WebFlutterLocalNotificationsPlugin();
     expect(
       await plugin.initialize(onDidReceiveNotificationResponse: responses.add),
       isTrue,
@@ -58,6 +73,69 @@ void main() {
       web.MessageEvent('message', web.MessageEventInit(data: data.jsify())),
     );
   }
+
+  test(
+    'concurrent shows restore a lost registration once and retain clicks',
+    () async {
+      await plugin.show(id: 1);
+      expect(registrations, 1);
+      registration['active'] = null;
+
+      await Future.wait(<Future<void>>[plugin.show(id: 2), plugin.show(id: 3)]);
+      await plugin.show(id: 4);
+
+      expect(registrations, 2);
+      expect(shown, <String>['1', '2', '3', '4']);
+      handle(<String, Object?>{'id': '2', 'payload': 'restored'});
+      expect(responses.single.id, 2);
+      expect(responses.single.payload, 'restored');
+    },
+  );
+
+  test('waits for an installing worker without re-registering', () async {
+    registration['active'] = null;
+    registration['installing'] = <String, String>{
+      'state': 'installing',
+    }.jsify();
+    final Future<void> pending = plugin.show(id: 1);
+    await Future<void>.delayed(Duration.zero);
+    expect(shown, isEmpty);
+    registration['installing'] = null;
+    registration['active'] = <String, String>{'state': 'activated'}.jsify();
+    await pending;
+    expect(registrations, 1);
+    expect(shown, <String>['1']);
+  });
+
+  test('does not register without initialization or permission', () async {
+    await expectLater(
+      WebFlutterLocalNotificationsPlugin().show(id: 1),
+      throwsStateError,
+    );
+    registration['active'] = null;
+    (globalContext['Notification']! as JSObject)['permission'] = 'denied'.toJS;
+    await expectLater(plugin.show(id: 2), throwsStateError);
+    expect(registrations, 1);
+    expect(shown, isEmpty);
+  });
+
+  test('failed recovery does not block a later show', () async {
+    registration['active'] = null;
+    final JSAny? register = worker['register'];
+    final web.DOMException offline = web.DOMException(
+      'offline',
+      'NetworkError',
+    );
+    worker['register'] = ((JSString url) => JSPromise<JSObject>(
+      ((JSFunction resolve, JSFunction reject) {
+        reject.callAsFunction(null, offline);
+      }).toJS,
+    )).toJS;
+    await expectLater(plugin.show(id: 1), throwsA(same(offline)));
+    worker['register'] = register;
+    await plugin.show(id: 2);
+    expect(shown, <String>['2']);
+  });
 
   test('ignores unrelated service worker messages without an id', () {
     handle(<String, Object?>{'type': 'unrelated-message'});
