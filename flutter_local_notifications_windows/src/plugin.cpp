@@ -1,3 +1,4 @@
+#include <atomic>
 #include <sstream>
 
 #include <windows.h>  // <-- This must be the first Windows header
@@ -6,6 +7,7 @@
 #include <NotificationActivationCallback.h>
 #include <VersionHelpers.h>
 
+#include "foreground.hpp"
 #include "plugin.hpp"
 #include "utils.hpp"
 
@@ -19,6 +21,13 @@ struct RegistryHandle {
 
 using RegistryKey = winrt::handle_type<RegistryHandle>;
 
+/// Whether this is the activation that launched this process. A newly launched app is already in
+/// the foreground, and shows its window itself when it is ready.
+static bool isLaunchActivation() {
+  static std::atomic<bool> pending {wasLaunchedByNotification()};
+  return pending.exchange(false);
+}
+
 /// This callback will be called when a notification sent by this plugin is clicked on.
 struct NotificationActivationCallback :
     winrt::implements<NotificationActivationCallback, INotificationActivationCallback> {
@@ -28,6 +37,10 @@ struct NotificationActivationCallback :
     LPCWSTR app, LPCWSTR args, NOTIFICATION_USER_INPUT_DATA const* data, ULONG count
   ) noexcept final {
     try {
+      // Windows only lets this process take the foreground while it handles the click, so the
+      // window is brought forward here, before returning, and not later from Dart.
+      if (!isLaunchActivation()) bringWindowToFront(findAppWindow());
+
       // Fill the data map
       vector<StringMapEntry> entries;
       for (ULONG i = 0; i < count; i++) {
