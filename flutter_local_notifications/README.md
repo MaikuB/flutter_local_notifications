@@ -109,6 +109,7 @@ Note: the plugin requires Flutter SDK 3.44.0 at a minimum. The list of supported
 * [iOS 10 or newer and macOS 10.14 or newer] Display notifications with attachments
 * [iOS 12.0+] Support for custom notification settings UI via "Configure Notifications in <application name>" button in notification context menu (API available on macOS 10.14+ but UI button does not appear in practice)
 * [iOS and macOS 10.14 or newer] Ability to check if notifications are enabled with specific type check
+* [iOS 15+ and macOS 12+] Show messages with the sender's name and picture, what Apple calls communication notifications
 * [iOS 15.4+] Attempt to open the app's notification settings page (falls back to app settings on older iOS versions)
 * [macOS] Attempt to open the app's notification settings page (falls back to system settings notifications pane)
 * [Linux] Ability to to use themed/Flutter Assets icons and sound
@@ -495,6 +496,19 @@ UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterD
 By design, iOS applications *do not* display notifications while the app is in the foreground unless configured to do so.
 
 For iOS 10+, use the presentation options to control the behaviour for when a notification is triggered while the app is in the foreground. The default settings of the plugin will configure these such that a notification will be displayed when the app is in the foreground.
+
+### Message notifications
+
+To show notifications as messages through `DarwinNotificationDetails.messageSender`, add the Communication Notifications capability to your app in Xcode and add `INSendMessageIntent` to `NSUserActivityTypes` in your app's Info.plist:
+
+```xml
+<key>NSUserActivityTypes</key>
+<array>
+    <string>INSendMessageIntent</string>
+</array>
+```
+
+Without these, the notification is shown as usual. See an example of this [here](https://github.com/MaikuB/flutter_local_notifications/blob/master/flutter_local_notifications/example/ios/Runner/Info.plist).
 
 ### iOS 27 changes
 

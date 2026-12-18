@@ -978,6 +978,12 @@ class _HomePageState extends State<HomePage> {
                   },
                 ),
                 PaddedElevatedButton(
+                  buttonText: 'Show message notification',
+                  onPressed: () async {
+                    await _showMessageNotification();
+                  },
+                ),
+                PaddedElevatedButton(
                   buttonText: 'Show notification with critical sound',
                   onPressed: () async {
                     await _showNotificationWithCriticalSound();
@@ -2766,6 +2772,30 @@ class _HomePageState extends State<HomePage> {
       id: id++,
       title: 'title of notification with a subtitle',
       body: 'body of notification with a subtitle',
+      notificationDetails: notificationDetails,
+      payload: 'item x',
+    );
+  }
+
+  Future<void> _showMessageNotification() async {
+    final ByteData image = await rootBundle.load('icons/coworker.png');
+    final DarwinNotificationDetails darwinNotificationDetails =
+        DarwinNotificationDetails(
+          threadIdentifier: 'conversation-with-jane',
+          messageSender: DarwinMessageSender(
+            id: 'jane',
+            name: 'Jane',
+            image: image.buffer.asUint8List(),
+          ),
+        );
+    final NotificationDetails notificationDetails = NotificationDetails(
+      iOS: darwinNotificationDetails,
+      macOS: darwinNotificationDetails,
+    );
+    await flutterLocalNotificationsPlugin.show(
+      id: id++,
+      title: 'Jane',
+      body: 'Are we still on for lunch?',
       notificationDetails: notificationDetails,
       payload: 'item x',
     );

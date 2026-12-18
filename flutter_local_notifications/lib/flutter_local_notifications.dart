@@ -32,6 +32,7 @@ export 'src/platform_specifics/android/styles/progress_style_information.dart';
 export 'src/platform_specifics/android/styles/style_information.dart';
 export 'src/platform_specifics/darwin/initialization_settings.dart';
 export 'src/platform_specifics/darwin/interruption_level.dart';
+export 'src/platform_specifics/darwin/message_sender.dart';
 export 'src/platform_specifics/darwin/notification_action.dart';
 export 'src/platform_specifics/darwin/notification_action_option.dart';
 export 'src/platform_specifics/darwin/notification_attachment.dart';

@@ -2,6 +2,7 @@
 #import "./include/flutter_local_notifications/ActionEventSink.h"
 #import "./include/flutter_local_notifications/FlutterEngineManager.h"
 #import "./include/flutter_local_notifications/FlutterLocalNotificationsConverters.h"
+#import <Intents/Intents.h>
 
 @implementation FlutterLocalNotificationsPlugin {
   FlutterMethodChannel *_channel;
@@ -89,6 +90,7 @@ NSString *const PRESENT_BADGE = @"presentBadge";
 NSString *const PRESENT_BANNER = @"presentBanner";
 NSString *const PRESENT_LIST = @"presentList";
 NSString *const BADGE_NUMBER = @"badgeNumber";
+NSString *const MESSAGE_SENDER = @"messageSender";
 NSString *const MILLISECONDS_SINCE_EPOCH = @"millisecondsSinceEpoch";
 NSString *const REPEAT_INTERVAL = @"repeatInterval";
 NSString *const REPEAT_INTERVAL_MILLISECODNS = @"repeatIntervalMilliseconds";
@@ -867,6 +869,46 @@ static FlutterError *getFlutterError(NSError *error) {
     }
   }
   content.userInfo = userDict;
+  if (@available(iOS 15.0, *)) {
+    if (arguments[PLATFORM_SPECIFICS] != [NSNull null] &&
+        [self containsKey:MESSAGE_SENDER
+            forDictionary:arguments[PLATFORM_SPECIFICS]]) {
+      NSDictionary *sender = arguments[PLATFORM_SPECIFICS][MESSAGE_SENDER];
+      id image = sender[@"image"];
+      INPerson *person = [[INPerson alloc]
+          initWithPersonHandle:[[INPersonHandle alloc]
+                                   initWithValue:sender[@"id"]
+                                            type:INPersonHandleTypeUnknown]
+                nameComponents:nil
+                   displayName:sender[@"name"]
+                         image:[image isKindOfClass:[FlutterStandardTypedData
+                                                        class]]
+                                   ? [INImage imageWithImageData:[image data]]
+                                   : nil
+             contactIdentifier:nil
+              customIdentifier:sender[@"id"]];
+      INSendMessageIntent *intent = [[INSendMessageIntent alloc]
+           initWithRecipients:nil
+          outgoingMessageType:INOutgoingMessageTypeOutgoingMessageText
+                      content:content.body
+           speakableGroupName:nil
+       conversationIdentifier:content.threadIdentifier
+                  serviceName:nil
+                       sender:person
+                  attachments:nil];
+      INInteraction *interaction =
+          [[INInteraction alloc] initWithIntent:intent response:nil];
+      interaction.direction = INInteractionDirectionIncoming;
+      [interaction donateInteractionWithCompletion:nil];
+      // Fails without the Communication Notifications capability, in which
+      // case the notification is shown as usual
+      UNNotificationContent *messageContent =
+          [content contentByUpdatingWithProvider:intent error:nil];
+      if (messageContent != nil) {
+        return [messageContent mutableCopy];
+      }
+    }
+  }
   return content;
 }
 

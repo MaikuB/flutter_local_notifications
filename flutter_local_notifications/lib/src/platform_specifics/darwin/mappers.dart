@@ -1,4 +1,5 @@
 import 'initialization_settings.dart';
+import 'message_sender.dart';
 import 'notification_action.dart';
 import 'notification_attachment.dart';
 import 'notification_category.dart';
@@ -71,6 +72,14 @@ extension DarwinNotificationAttachmentMapper on DarwinNotificationAttachment {
   };
 }
 
+extension DarwinMessageSenderMapper on DarwinMessageSender {
+  Map<String, Object?> toMap() => <String, Object?>{
+    'id': id,
+    'name': name,
+    'image': image,
+  };
+}
+
 extension DarwinNotificationDetailsMapper on DarwinNotificationDetails {
   Map<String, Object?> toMap() => <String, Object?>{
     'presentAlert': presentAlert,
@@ -87,5 +96,6 @@ extension DarwinNotificationDetailsMapper on DarwinNotificationDetails {
     'categoryIdentifier': categoryIdentifier,
     'criticalSoundVolume': criticalSoundVolume,
     'dismissIsolate': dismissIsolate?.index,
+    'messageSender': messageSender?.toMap(),
   };
 }
