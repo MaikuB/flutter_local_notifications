@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import Intents
 import UserNotifications
 
 public class FlutterLocalNotificationsPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate {
@@ -59,6 +60,7 @@ public class FlutterLocalNotificationsPlugin: NSObject, FlutterPlugin, UNUserNot
         static let isCriticalEnabled = "isCriticalEnabled"
         static let isProvidesAppNotificationSettingsEnabled = "isProvidesAppNotificationSettingsEnabled"
         static let criticalSoundVolume = "criticalSoundVolume"
+        static let messageSender = "messageSender"
     }
 
     struct DateFormatStrings {
@@ -496,6 +498,26 @@ public class FlutterLocalNotificationsPlugin: NSObject, FlutterPlugin, UNUserNot
         }
         if presentSound && content.sound == nil {
             content.sound = UNNotificationSound.default
+        }
+        if #available(macOS 12.0, *),
+           let platformSpecifics = arguments[MethodCallArguments.platformSpecifics] as? [String: AnyObject],
+           let sender = platformSpecifics[MethodCallArguments.messageSender] as? [String: AnyObject],
+           let id = sender["id"] as? String,
+           let name = sender["name"] as? String {
+            let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name,
+                                  image: (sender["image"] as? FlutterStandardTypedData).map { INImage(imageData: $0.data) },
+                                  contactIdentifier: nil, customIdentifier: id)
+            // No content, as Siri keeps the donation after the notification is gone
+            let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil,
+                                             speakableGroupName: nil, conversationIdentifier: content.threadIdentifier,
+                                             serviceName: nil, sender: person, attachments: nil)
+            let interaction = INInteraction(intent: intent, response: nil)
+            interaction.direction = .incoming
+            interaction.donate(completion: nil)
+            // Fails without the Communication Notifications capability, in which case the notification is shown as usual
+            if let messageContent = try? content.updating(from: intent) {
+                return messageContent
+            }
         }
         return content
     }

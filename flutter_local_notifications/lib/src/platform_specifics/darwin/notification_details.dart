@@ -1,5 +1,6 @@
 import '../../types.dart';
 import 'interruption_level.dart';
+import 'message_sender.dart';
 import 'notification_attachment.dart';
 
 /// Configures notification details specific to Darwin-based operation systems
@@ -21,6 +22,7 @@ class DarwinNotificationDetails {
     this.interruptionLevel,
     this.criticalSoundVolume,
     this.dismissIsolate,
+    this.messageSender,
   });
 
   /// Indicates if an alert should be display when the notification is triggered
@@ -164,4 +166,15 @@ class DarwinNotificationDetails {
   /// [NotificationResponseType.notificationDismissed] on that isolate. macOS
   /// has no background isolate so it always reports on the main isolate.
   final NotificationDismissedIsolate? dismissIsolate;
+
+  /// Shows the notification as a message from this sender, with their name
+  /// as the title and their picture in place of the app icon.
+  ///
+  /// These are what Apple calls communication notifications. The
+  /// [threadIdentifier] identifies the conversation. The app needs the
+  /// Communication Notifications capability, otherwise the notification is
+  /// shown as usual. See the README for the setup.
+  ///
+  /// This property is only applicable to iOS 15.0 and macOS 12.0 or newer.
+  final DarwinMessageSender? messageSender;
 }
