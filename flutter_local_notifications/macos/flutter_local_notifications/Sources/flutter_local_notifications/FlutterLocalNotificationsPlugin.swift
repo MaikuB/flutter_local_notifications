@@ -507,7 +507,8 @@ public class FlutterLocalNotificationsPlugin: NSObject, FlutterPlugin, UNUserNot
             let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name,
                                   image: (sender["image"] as? FlutterStandardTypedData).map { INImage(imageData: $0.data) },
                                   contactIdentifier: nil, customIdentifier: id)
-            let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: content.body,
+            // No content, as Siri keeps the donation after the notification is gone
+            let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil,
                                              speakableGroupName: nil, conversationIdentifier: content.threadIdentifier,
                                              serviceName: nil, sender: person, attachments: nil)
             let interaction = INInteraction(intent: intent, response: nil)

@@ -887,10 +887,11 @@ static FlutterError *getFlutterError(NSError *error) {
                                    : nil
              contactIdentifier:nil
               customIdentifier:sender[@"id"]];
+      // No content, as Siri keeps the donation after the notification is gone
       INSendMessageIntent *intent = [[INSendMessageIntent alloc]
            initWithRecipients:nil
           outgoingMessageType:INOutgoingMessageTypeOutgoingMessageText
-                      content:content.body
+                      content:nil
            speakableGroupName:nil
        conversationIdentifier:content.threadIdentifier
                   serviceName:nil
